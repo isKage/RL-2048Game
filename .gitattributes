@@ -1,0 +1,31 @@
+# Normalize text files so the project works the same on Windows and macOS/Linux.
+* text=auto
+
+# Shell / Python / docs: always LF (bash on macOS/Linux must not see CRLF).
+*.sh text eol=lf
+*.py text eol=lf
+*.md text eol=lf
+*.tex text eol=lf
+*.json text eol=lf
+*.csv text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+*.toml text eol=lf
+*.txt text eol=lf
+*.mjs text eol=lf
+*.js text eol=lf
+*.css text eol=lf
+*.html text eol=lf
+
+# Windows PowerShell / cmd wrappers: CRLF is the native convention.
+*.ps1 text eol=crlf
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Binary artifacts.
+*.pdf binary
+*.png binary
+*.jpg binary
+*.npz binary
+*.bin binary
+*.zip binary

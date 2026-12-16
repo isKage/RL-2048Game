@@ -1,0 +1,7 @@
+# Core: n-tuple TD training/evaluation (Numba backend) and learning-curve plots
+numpy>=2.0
+numba>=0.60
+matplotlib>=3.8
+# PDF preview / verification used by the test-suite and docs checks
+pypdfium2>=4.30
+pillow>=10.0

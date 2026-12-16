@@ -1,0 +1,84 @@
+# ---- macOS / OS ----
+.DS_Store
+Thumbs.db
+*/.DS_Store
+
+# ---- Python ----
+__pycache__/
+*.py[cod]
+*$py.class
+*.nbc
+*.nbi
+*.so
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+*.egg-info/
+build/
+dist/
+.venv/
+venv/
+
+# ---- Scratch / agent working files ----
+agent-prompts/temp/
+.ptc-repl-*.js
+.acl-recovery/
+
+# ---- Project outputs (models / logs / figures / replays) ----
+outputs/checkpoints/*
+outputs/logs/*
+outputs/figures/*
+outputs/reports/*
+
+!outputs/checkpoints/.gitkeep
+!outputs/logs/.gitkeep
+!outputs/figures/.gitkeep
+!outputs/reports/.gitkeep
+
+# ---- Reproduction report: git tracks only the .tex / .pdf deliverables ----
+# (nested directory: unignore the directory, ignore its contents, then unignore
+#  reproduce.tex, reproduce.pdf and the vector figure PDFs it includes)
+!outputs/reports/reproduce/
+outputs/reports/reproduce/*
+!outputs/reports/reproduce/reproduce.tex
+!outputs/reports/reproduce/reproduce.pdf
+!outputs/reports/reproduce/figures/
+outputs/reports/reproduce/figures/*
+!outputs/reports/reproduce/figures/*.pdf
+
+# ---- Docs: git tracks only the .tex / .pdf deliverables ----
+docs/**
+!docs/reproduce/
+!docs/reproduce/doc.tex
+!docs/reproduce/doc.pdf
+!docs/figures/
+!docs/figures/.gitkeep
+docs/figures/*
+!docs/figures/*.pdf
+
+# LaTeX intermediate files (only .tex/.pdf are tracked)
+*.aux
+*.bbl
+*.bcf
+*.blg
+*.fdb_latexmk
+*.fls
+*.log
+*.out
+*.run.xml
+*.synctex.gz
+*.toc
+*.xdv
+*.lof
+*.lot
+*.nav
+*.snm
+*.vrb
+*.pdf.bak
+
+# origin project
+2048-master/
+
+# agent-prompts
+agent-prompts/

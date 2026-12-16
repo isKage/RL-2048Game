@@ -1,0 +1,1315 @@
+% !TEX program = xelatex
+% =============================================================================
+%  RL-2048Game — 复现文档：2048 游戏的 N 元组时序差分学习数学模型
+%  编译命令（Tectonic 0.17.0，XeTeX 引擎）：
+%    & 'C:\Tools\tectonic\tectonic.exe' -X compile doc.tex --keep-logs
+%  依赖：ctex (fontset=fandol), amsmath, amssymb, amsthm, booktabs, tabularx,
+%        graphicx, geometry, hyperref, algorithm, algpseudocode, tikz,
+%        caption, subcaption, float, xcolor, enumitem
+% =============================================================================
+\documentclass[UTF8,a4paper,11pt,fontset=fandol]{ctexart}
+
+\usepackage[margin=2.5cm,top=2.5cm,bottom=2.6cm]{geometry}
+\usepackage{amsmath,amssymb,amsthm,mathtools,bm}
+\usepackage{booktabs,array,tabularx,makecell}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{hyperref}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,fit,backgrounds,calc,decorations.pathreplacing}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{float}
+\usepackage{enumitem}
+
+% -----------------------------------------------------------------------------
+% 颜色、链接与排版设置
+% -----------------------------------------------------------------------------
+\definecolor{linkblue}{RGB}{28,74,120}
+\definecolor{keyblue}{RGB}{28,74,120}
+\definecolor{keyorange}{RGB}{170,92,20}
+\definecolor{keygreen}{RGB}{35,105,60}
+\hypersetup{
+  colorlinks=true,
+  linkcolor=linkblue,
+  citecolor=linkblue,
+  urlcolor=linkblue,
+  bookmarksnumbered=true,
+  bookmarksopen=true,
+  pdftitle={基于 N 元组网络的 2048 游戏时序差分学习：数学模型与复现实现},
+  pdfauthor={RL-2048Game 复现项目组},
+  pdfsubject={2048 游戏的强化学习数学建模与复现},
+  pdfkeywords={2048, 时序差分学习, n 元组网络, Q-learning, afterstate, 函数逼近}
+}
+
+\setlength{\parindent}{2em}
+\setlength{\parskip}{0.16em}
+\setlength{\emergencystretch}{1.5em}
+\renewcommand{\arraystretch}{1.12}
+\setlength{\tabcolsep}{5pt}
+\captionsetup{font=small,labelfont=bf}
+\captionsetup[algorithm]{font=small,labelfont=bf}
+\allowdisplaybreaks
+
+% 算法环境中文名与输入输出
+\floatname{algorithm}{算法}
+\renewcommand{\algorithmicrequire}{\textbf{输入：}}
+\renewcommand{\algorithmicensure}{\textbf{输出：}}
+
+% 定理类环境
+\theoremstyle{definition}
+\newtheorem{definition}{定义}[section]
+\newtheorem{remark}{注}[section]
+\theoremstyle{plain}
+\newtheorem{proposition}{命题}[section]
+\newtheorem{lemma}{引理}[section]
+
+% 常用记号
+\DeclareMathOperator*{\argmax}{arg\,max}
+\newcommand{\LUT}{\mathrm{LUT}}
+\newcommand{\addr}{\operatorname{addr}}
+\newcommand{\idx}{\operatorname{idx}}
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\Z}{\mathbb{Z}}
+\newcommand{\Sset}{\mathcal{S}}
+\newcommand{\Aset}{\mathcal{A}}
+\newcommand{\Prob}{\mathbb{P}}
+\newcommand{\Eval}{\mathrm{EVALUATE}}
+\newcommand{\LearnEval}{\mathrm{LEARN\text{-}EVALUATION}}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+
+% TikZ 样式
+\tikzset{
+  flowbox/.style={draw=black!45, rounded corners=4pt, align=center,
+    minimum height=1.05cm, minimum width=1.5cm, inner sep=4pt, font=\small},
+  flowarrow/.style={-{Latex[length=2.6mm,width=1.8mm]}, thick, draw=black!65},
+  flowlabel/.style={font=\footnotesize, align=center},
+  boardcell/.style={draw=black!35, rounded corners=1.5pt},
+}
+
+% -----------------------------------------------------------------------------
+\title{基于 N 元组网络的 2048 游戏时序差分学习：\\[3pt]
+\large 数学模型与复现实现}
+\author{RL-2048Game 复现项目组}
+\date{\today}
+
+\begin{document}
+\maketitle
+\thispagestyle{empty}
+
+\begin{abstract}
+\noindent
+本文给出复现 Szubert 与 Ja\'skowski 在 CIG 2014 发表的论文《Temporal Difference Learning of N-Tuple Networks for the Game 2048》所需的完整数学模型。首先把 2048 形式化为一个带吸收终止状态、无折扣（$\gamma=1$）的有限马尔可夫决策过程：给出棋盘状态与编码、合法动作集、由确定性 afterstate（决策后状态）与随机落子两步复合而成的转移概率、按合并方块值定义的奖励函数，以及终止与胜利条件。随后从回报与 Bellman 方程出发，推导 TD(0)、Q-learning、TD-state 与 TD-afterstate 三种值函数学习方案，并说明三者在是否依赖转移概率、动作评估开销与学习目标上的本质差异；其中重点说明 afterstate 值函数是把机会节点的期望从决策时刻移到值函数内部的结果，因此 TD-afterstate 无需转移概率即可学习。接着定义 n 元组网络及其等价的线性特征表示，推导查找表权重更新 $\Delta \LUT_i = \alpha (y - f(x))$ 的半梯度来源与函数层面的有效学习率 $m\alpha$，并给出包含 4 个水平、4 个垂直与 9 个 $2\times2$ 方块的标准 17 元组架构（每个元组 $15^4=50{,}625$ 个权重，共 $860{,}625$ 个权重）。最后说明固定 $\alpha=0.0025$、无显式探索（$\varepsilon=0$）、每方法 500{,}000 局训练、30 次独立重复、每重复 1{,}000 局评估的实验协议，给出 95\% 置信区间半宽的 $t$ 分布计算，精确说明为何本复现的结果表不设“Best”列，并给出数学模型到代码组件（\texttt{GAME/}、\texttt{src/}、\texttt{main/}、\texttt{scripts/}、\texttt{outputs/}）的实现映射。实验数值、学习曲线与论文对比见 \path{outputs/reports/reproduce/reproduce.tex}，运行方式见 \texttt{README.md}。
+
+\medskip
+\noindent\textbf{关键词：} 2048；时序差分学习；n 元组网络；Q-learning；afterstate；函数逼近；马尔可夫决策过程；可复现性
+\end{abstract}
+
+\newpage
+\setcounter{tocdepth}{2}
+{\footnotesize\setlength{\parskip}{0pt}\tableofcontents}
+\newpage
+
+% =============================================================================
+\section{引言与问题背景}
+\label{sec:intro}
+% =============================================================================
+
+\subsection{2048 游戏与复现对象}
+\label{sec:intro:game}
+
+2048 是 Gabriele Cirulli 于 2014 年发布的单人、非确定性、完全信息滑块合并游戏。棋盘为 $4\times4$ 网格，每格或为空，或放有一个取值为 $2$ 的正整数次幂的方块。游戏开始时随机出现两个方块；玩家每回合选择上、右、下、左四个方向之一滑动全部方块，相邻且等值的方块沿移动方向合并为一个值等于两者之和的新方块，每次合并所得新方块的值计入得分；随后在某个空单元中随机生成一个新方块，以概率 $p_2=0.9$ 生成 $2$ 方块、以概率 $p_4=0.1$ 生成 $4$ 方块。当棋盘上出现 $2048$ 方块时游戏“获胜”，但玩家可以继续游戏以追求更高分；当棋盘无合法移动时游戏终止，最终得分为全部合并奖励之和。论文 \cite{szubert2014} 的完整规则描述见其第 II 节与图 1。
+
+Szubert 与 Ja\'skowski 在 CIG 2014 的论文 \cite{szubert2014} 中研究了一个核心问题：能否在不引入人类专家知识、也不做博弈树搜索的前提下，仅通过时序差分学习（temporal difference learning, TDL）学到一个足够精确的 1-ply 局面评估函数，使智能体在每一步只对四个动作各评估一次即可赢得游戏。论文比较了三种 TD 学习方法：
+\begin{enumerate}[leftmargin=2.2em,itemsep=1pt,topsep=2pt]
+  \item \textbf{Q-learning}：学习动作值函数 $Q(s,a)$，论文用四个动作值网络 $V_a(s)$ 实现（论文图 4）；
+  \item \textbf{TD-state}：学习状态值函数 $V(s)$，动作评估时对随机落子的所有可能后继状态求期望，需要转移概率模型（论文图 5）；
+  \item \textbf{TD-afterstate}：学习 afterstate 值函数 $V(s')$，动作评估只计算确定性的 afterstate，不需要转移概率（论文图 6）。
+\end{enumerate}
+三种方法均采用系统化 n 元组网络 \cite{lucas2007,jaskowski2014} 作为函数逼近器；论文第 IV 节的标准网络由 4 个水平、4 个垂直与 9 个 $2\times2$ 方形 4 元组构成，共 $17\times 15^4=860{,}625$ 个权重，权重初始化为 $0$，学习率取 $\alpha\in\{0.001,0.0025,0.005,0.0075,0.01\}$ 之一，不使用显式探索，每种配置训练 500{,}000 局，重复 30 次，每次训练结束后在 1{,}000 局新对局上评估胜率与总分。论文表 I 给出五种学习率下的平均值，表 II 汇总每种方法在其最佳学习率下的结果；其中 TD-afterstate 在 $\alpha=0.0025$ 时平均胜率 $0.9062\pm0.0051$、平均总分 $51320.93\pm358.42$，显著优于 TD-state（$0.8672\pm0.0122$、$48929.66\pm702.47$）与 Q-learning（$0.4980\pm0.0078$、$20504.66\pm163.48$，其最佳学习率为 $\alpha=0.005$）。
+
+本复现（项目 \texttt{RL-2048Game}）的目标是：在 Python 中按论文的设计与参数复现上述三种方法，直接固定学习率 $\alpha=0.0025$，使用标准 17 元组网络（不实现论文第 V 节的对称采样与大网络），完成 500{,}000 局训练 $\times$ 30 次独立重复，并在 1{,}000 局新对局上评估，得到与论文表 II 对应的“算法—胜率—总分—CPU 时间”结果以及胜率、总分随训练局数变化的学习曲线。复现结果与讨论见 \path{outputs/reports/reproduce/reproduce.tex}，本文只负责把该复现所依据的\textbf{数学模型}完整、严格地写清楚，并说明模型如何落到代码实现。
+
+\subsection{参考实现与本文结构}
+\label{sec:intro:structure}
+
+原始项目 \texttt{2048-master/} 提供了论文作者用 Java 实现的游戏与 TD-afterstate 学习代码（\texttt{State2048.java}、\texttt{Game2048.java}、\texttt{TDLGame2048.java}、\texttt{NTuple*.java} 等）。需要特别指出：参考 Java 代码中只包含 TD-afterstate 的学习实现（\texttt{TDLGame2048.TDAfterstateLearn}）；Q-learning 与 TD-state 的语义以论文图 4、图 5 的伪代码为准，由本复现按论文公式实现，并与之对齐。参考代码中的示例实验 \texttt{CIG2048ExperimentTDL.java} 使用探索率 $0.001$、学习率 $0.01$、训练 $100{,}000$ 局，属于演示配置，并非论文最终实验协议；本复现按论文第 IV 节与第 VI-C 节的正式协议使用 $\varepsilon=0$、$\alpha=0.0025$、$500{,}000$ 局训练、30 次重复与 1{,}000 局评估。
+
+本文其余部分组织如下：第 \ref{sec:mdp} 节建立 2048 的 MDP 模型；第 \ref{sec:methods} 节定义值函数并推导 TD(0)、Q-learning、TD-state、TD-afterstate，给出论文图 3--6 的算法伪代码与统一比较；第 \ref{sec:ntuple} 节定义 n 元组网络、推导权重更新并给出 17 元组架构；第 \ref{sec:protocol} 节说明学习协议、超参数、评估指标、置信区间及“Best”列问题；第 \ref{sec:impl} 节给出实现映射与参考实现对照；第 \ref{sec:conclusion} 节总结与讨论。附录 \ref{app:notation} 给出符号表，附录 \ref{app:derivation} 给出补充推导。
+
+% =============================================================================
+\section{2048 的马尔可夫决策过程建模}
+\label{sec:mdp}
+% =============================================================================
+
+本节把 2048 严格形式化为一个有限、离散时间、带吸收终止状态的马尔可夫决策过程（MDP）\cite{puterman1994,sutton2018}。建模的关键在于识别其“两步转移”结构：玩家动作只决定确定性的 afterstate 与即时奖励，随机性仅来自随后在空单元中生成的新方块。这一结构既是 TD-state 与 TD-afterstate 分野的根源，也是后文 afterstate 值函数定义的基础。
+
+\subsection{棋盘、状态编码与状态空间}
+\label{sec:mdp:state}
+
+\begin{definition}[棋盘状态与指数表示]
+\label{def:state}
+设棋盘的行、列下标为 $r,c\in\{0,1,2,3\}$，按行优先的扁平单元下标为 $p(r,c)=4r+c\in\{0,\dots,15\}$。一个棋盘状态 $s$ 是 $4\times4$ 矩阵，其元素
+\[
+  s_{r,c}\in\{0\}\cup\{2^k: k\in\Z_{\ge 1}\},
+\]
+其中 $s_{r,c}=0$ 表示空单元，$s_{r,c}=2^k$ 表示该单元放有值为 $2^k$ 的方块。定义其\textbf{指数表示} $e(s)\in\Z_{\ge0}^{4\times4}$ 为
+\[
+  e_{r,c}(s)=
+  \begin{cases}
+    0, & s_{r,c}=0,\\
+    k, & s_{r,c}=2^k\ (k\ge1).
+  \end{cases}
+\]
+在不引起歧义时，下文的“棋盘”既指 $s$ 也指其指数矩阵 $e(s)$，例如“指数 $k$ 的方块”即值为 $2^k$ 的方块。
+\end{definition}
+
+状态空间 $\Sset$ 取为从初始状态分布 $\mu$ 出发、在任意合法动作序列与随机落子下可达的全部棋盘集合（包括终止棋盘）；它是有限集。按照论文脚注 3 与参考实现，理论上单个方块的最大值为 $2^{17}=131072$（可由 $4\times4$ 棋盘上反复合并得到），因此原始指数取值范围为 $0,1,\dots,17$ 共 $18$ 种，逐格独立计数给出平凡上界
+\[
+  |\Sset|\;\le\; 18^{16}\approx 1.21\times 10^{20}.
+\]
+论文以更粗略的方式估计状态数约为 $(4\times4)^{18}=16^{18}\approx 4.72\times 10^{21}$。无论采用哪个上界，可达状态数都远超显式查表的可行范围（内存与时间均不可接受），这正是第 \ref{sec:ntuple} 节采用 n 元组网络做函数逼近的直接原因。另一方面，若只考虑 n 元组网络的输入编码（见下文与第 \ref{sec:ntuple:def} 节），每格取值被限制为 $0,\dots,14$ 共 $15$ 种，编码输入空间上界为
+\[
+  15^{16}\approx 6.57\times 10^{18},
+\]
+仍然远大于网络参数量 $860{,}625$；真正可达的棋盘状态数也远小于上述逐格独立上界（初始只有两个方块，每步最多新增一个方块）。
+
+\begin{remark}[状态只需棋盘，无需分数与胜负标志]
+\label{rem:markov}
+(a) 游戏规则、转移概率与奖励只依赖当前棋盘 $s$ 与所采取的动作 $a$，不依赖历史得分或历史动作，因此棋盘 $s$ 构成 MDP 的充分统计量；累计得分作为回报在回合末一次性统计即可。(b) 记 $M(s)=\max_{r,c}s_{r,c}$ 为棋盘最大方块值。一次移动中，未合并的方块保持原值或滑动，合并产生的新方块严格大于被合并的两个等值方块，随机新方块为 $2$ 或 $4$；因此 $M(s)$ 沿对局单调不减（若当前最大值为 $2$ 而出现 $4$ 新方块，则最大值增大；其余情形不会减小）。故“对局过程中曾出现 $2048$ 方块”等价于“对局结束时 $M(s)\ge 2048$”，胜利标志无需并入状态即可由终局棋盘判定。
+\end{remark}
+
+\subsection{动作集、确定性 afterstate 与奖励}
+\label{sec:mdp:action}
+
+记动作集合为
+\[
+  \Aset=\{\mathrm{U},\mathrm{R},\mathrm{D},\mathrm{L}\}\equiv\{\text{上},\text{右},\text{下},\text{左}\},
+\]
+按规范顺序编号为 $\mathrm{U}=0,\mathrm{R}=1,\mathrm{D}=2,\mathrm{L}=3$（与 \texttt{GAME/game2048.py} 的 \texttt{Action} 枚举一致）。对任意 $s\in\Sset$ 与 $a\in\Aset$，定义\textbf{确定性 afterstate 算子}
+\[
+  T:\Sset\times\Aset\to\Sset,
+\]
+$T(s,a)$ 表示在棋盘 $s$ 上执行动作 $a$ 的滑动与合并、但\textbf{尚未}放置随机新方块时得到的棋盘；同时定义\textbf{奖励函数}
+\[
+  R:\Sset\times\Aset\to\Z_{\ge0},
+\]
+$R(s,a)$ 为本次移动中所有合并所得新方块值之和。若 $a$ 在 $s$ 下不引起任何滑动或合并，则约定 $T(s,a)=s$、$R(s,a)=0$，并把 $a$ 视为非法动作。于是状态 $s$ 下的\textbf{合法动作集}为
+\begin{equation}
+\label{eq:legal}
+  \Aset(s)=\{a\in\Aset : T(s,a)\neq s\}.
+\end{equation}
+
+为消除合并次序的歧义，下面显式给出算子 $T$ 与 $R$ 的逐行定义（其他方向由旋转/反射对称得到）。以向左移动 $\mathrm{L}$ 为例：对第 $r$ 行 $(x_{r,0},x_{r,1},x_{r,2},x_{r,3})$，先删去其中的 $0$ 得到非零序列 $y_1,\dots,y_m$；再从左到右扫描，若 $y_j=y_{j+1}$，则把二者合并为 $2y_j$ 并跳过 $y_{j+1}$，否则保留 $y_j$；所得序列左对齐、右侧补零成长度 $4$ 的新行，合并过程中产生的新值之和计入 $R(s,\mathrm{L})$。该定义蕴含：\emph{靠近移动方向一侧的方块优先合并，且每个方块每步至多参与一次合并}。例如对行 $[2,2,2,2]$ 向左移动得到 $[4,4,0,0]$，奖励 $8$；对 $[4,2,2,0]$ 得到 $[4,4,0,0]$，奖励 $4$；对 $[2,0,2,2]$ 得到 $[4,2,0,0]$，奖励 $4$；对 $[4,4,4,0]$ 得到 $[8,4,0,0]$，奖励 $8$。向其他方向移动时，先把棋盘旋转/镜像使目标方向成为“向左”，计算后再旋转/镜像回去；等价地，向下移动可看作先上下翻转、向左合并、再翻转回来。
+
+\begin{definition}[afterstate]
+\label{def:afterstate}
+称 $s'=T(s,a)$ 为在状态 $s$ 执行动作 $a$ 后的 \textbf{afterstate}（afterstate 或决策后状态，post-decision state \cite{powell2007}）。afterstate 不是智能体实际做决策的状态：在 $s'$ 之后、智能体再次行动之前，游戏总会先在 $s'$ 的某个空单元中随机放置一个新方块，进入真正的下一决策状态 $s''$。因此 $T(s,a)$ 是确定性的，而 $s\to s''$ 的完整转移是随机的。
+\end{definition}
+
+\begin{lemma}[afterstate 至少有一个空单元]
+\label{lem:empty}
+对任意 $s\in\Sset$ 与任意合法动作 $a\in\Aset(s)$，afterstate $s'=T(s,a)$ 满足 $1\le e(s')\le 15$，其中 $e(s')$ 为 $s'$ 的空单元个数。从而随机落子总是有定义，且至多产生 $2e(s')\le 30$ 个不同后继状态。
+\end{lemma}
+
+\begin{proof}
+若 $s$ 未满（存在空单元），则一次合法移动要么只是滑动（占用单元数不变，空单元数仍 $\ge1$），要么发生合并（占用单元数减少，空单元数至少为 $1$；合并只会增加空单元数）。若 $s$ 已满（$16$ 个单元全被占用），任何合法移动必然发生至少一次合并（满棋盘无空位，仅靠滑动不会改变任何方块的位置），故 $s'$ 至少空出被合并掉的那些单元，$e(s')\ge1$。又棋盘上至少保留一个非空方块（合并只减少方块数而不清空棋盘），故 $e(s')\le15$。每个空单元可放置 $2$ 或 $4$ 两种方块，故不同后继状态数为 $2e(s')\le30$。注意 $e(s')$ 最大为 $15$ 恰对应 afterstate 只剩一个方块（如初始只有两个方块并合并为一个），这也与论文第 III-C 节“afterstate 至多有 15 个空单元、每个空单元可放两种方块，因此一次移动至多有 30 个转移”的计数一致。
+\end{proof}
+
+\subsection{随机落子与转移概率}
+\label{sec:mdp:transition}
+
+设 $s'=T(s,a)$，$E(s')=\{(r,c): e_{r,c}(s')=0\}$ 为 $s'$ 的空单元集合，$e=e(s')=|E(s')|\ge1$（引理 \ref{lem:empty}）。对 $i\in E(s')$ 与 $t\in\{2,4\}$，记 $s'\oplus(i,t)$ 为在 $s'$ 的空单元 $i$ 处放置值为 $t$ 的方块所得的棋盘。随机落子的条件分布为
+\begin{equation}
+\label{eq:tile}
+  P_{\mathrm{tile}}(s''\mid s')=
+  \begin{cases}
+    \dfrac{0.9}{e}, & s''=s'\oplus(i,2)\ \text{对某个}\ i\in E(s'),\\[6pt]
+    \dfrac{0.1}{e}, & s''=s'\oplus(i,4)\ \text{对某个}\ i\in E(s'),\\[4pt]
+    0, & \text{其他}.
+  \end{cases}
+\end{equation}
+这里隐含“先均匀选择空单元、再以 $0.9/0.1$ 的概率选择方块值”的两步采样，等价于“每个空单元上放 $2$ 的概率 $0.9/e$、放 $4$ 的概率 $0.1/e$”，且 $\sum_{s''}P_{\mathrm{tile}}(s''\mid s')=e\cdot(0.9/e+0.1/e)=1$。由于 afterstate 是确定性的，MDP 的完整转移概率具有\textbf{两步因子分解}：
+\begin{equation}
+\label{eq:transition}
+  P(s,a,s'')=
+  \begin{cases}
+    P_{\mathrm{tile}}(s''\mid T(s,a)), & a\in\Aset(s),\\[2pt]
+    0, & a\notin\Aset(s).
+  \end{cases}
+\end{equation}
+即 $P(s,a,\cdot)$ 只通过 $s'=T(s,a)$ 依赖 $(s,a)$；$s''$ 的支撑集大小为 $|S''(s,a)|=2e(s')\le30$，其中
+\[
+  S''(s,a)=\{s'\oplus(i,2),\ s'\oplus(i,4): i\in E(s')\}.
+\]
+注意转移概率中\textbf{不存在}“停留在 $s''$ 后继续随机落子”的额外随机性：一次转移只放置一个新方块，随后立即轮到智能体决策；若 $s''$ 无合法动作，则对局在 $s''$ 终止。
+
+\paragraph{初始状态分布。}
+空棋盘上连续执行两次随机落子得到 $s_0$：第一次在 $16$ 个空单元中均匀选一格，第二次在剩余 $15$ 个空单元中均匀选一格，每次独立地以 $0.9/0.1$ 选择 $2/4$。对任意两个不同单元 $i\neq j$，忽略次序可得
+\begin{equation}
+\label{eq:initial}
+  \Prob\bigl(s_0\ \text{在}\ i,j\ \text{处为}\ (2,2)\bigr)=\frac{0.81}{120},\quad
+  \Prob\bigl((2,4)\ \text{或}\ (4,2)\bigr)=\frac{0.09}{120},\quad
+  \Prob\bigl((4,4)\bigr)=\frac{0.01}{120},
+\end{equation}
+其中 $120=\binom{16}{2}$；对 $\binom{16}{2}=120$ 个无序单元对各概率之和为 $(0.81+0.18+0.01)/120=1/120$，总计为 $1$。等价地，$s_0$ 由两次独立调用“随机落子”算子得到：先在空棋盘上落一个方块，再在剩余空单元中落一个方块。论文与参考实现均采用这一协议。
+
+\subsection{奖励、回报与无折扣设定}
+\label{sec:mdp:reward}
+
+设对局轨迹为
+\[
+  s_0,\ a_0,\ r_0,\ s_1,\ a_1,\ r_1,\ \dots,\ s_{T-1},\ a_{T-1},\ r_{T-1},\ s_T,
+\]
+其中 $s_0\sim\mu$，$a_t\in\Aset(s_t)$，$r_t=R(s_t,a_t)$，$s_{t+1}\sim P(\cdot\mid s_t,a_t)$，$s_T$ 为终止状态且 $T$ 为终止时刻（随机变量）。由于每个合法动作后都会放置一个新方块，终止状态 $s_T$ 总是在某次落子之后到达；此时 $\Aset(s_T)=\varnothing$。对局总分为
+\begin{equation}
+\label{eq:score}
+  \mathrm{Score}=\sum_{t=0}^{T-1} r_t=\sum_{t=0}^{T-1} R(s_t,a_t),
+\end{equation}
+它等于整局中所有合并所得新方块值之和，与论文第 II 节“得分为整局奖励之和”以及游戏界面的计分完全一致。
+
+记从时刻 $t$ 起的（无折扣）回报为
+\begin{equation}
+\label{eq:return}
+  G_t=\sum_{k=0}^{T-t-1} r_{t+k}=r_t+r_{t+1}+\cdots+r_{T-1}.
+\end{equation}
+于是对局总分即 $G_0$。本复现与论文一样采用\textbf{无折扣}设定 $\gamma=1$：论文式 (1)、式 (2) 的 TD 更新中均未出现折扣因子，且学习目标是最大化整局累计得分而非带时间偏好的折扣得分，因此唯一自洽的解释是 $\gamma=1$、终止状态值约定为 $0$ 的回合式（episodic）MDP。在 $\gamma=1$ 时，只要对局在有限步内几乎必然终止且期望总奖励有限，值函数便有良好定义；对 2048 而言，在随机落子与本文所考虑的策略下对局终止，且单步奖励非负、总分有界，故后文的值函数与更新均良定义。
+
+\subsection{终止条件、胜利条件与 MDP 汇总}
+\label{sec:mdp:terminal}
+
+\begin{proposition}[终止条件的等价刻画]
+\label{prop:terminal}
+状态 $s$ 终止（$\Aset(s)=\varnothing$）当且仅当 (i) 棋盘已满（$e(s)=0$），且 (ii) 不存在水平或垂直相邻的等值方块对。等价地，终止状态是那些既无空单元、又无法向任何方向合并的满棋盘。
+\end{proposition}
+
+\begin{proof}
+若存在空单元，则至少有一个合法动作：设空单元在 $(r,c)$。若第 $r$ 行存在方块，则沿水平方向移动必可使某方块滑入空位或合并；若第 $r$ 行全空而第 $c$ 列存在方块，则沿垂直方向移动合法；若第 $r$ 行与第 $c$ 列均无方块，则任取一个方块 $(r',c')$，由于第 $c$ 列为空，$(r',c)$ 为空位，沿水平方向移动即可使第 $r'$ 行的方块发生滑动。故存在空单元 $\Rightarrow$ 存在合法动作。若棋盘已满，则方块只能在合并时改变位置/数量，而合并又当且仅当存在水平或垂直相邻的等值方块对（沿对应方向即可合并）；无任何相邻等值对时 $T(s,a)=s$ 对所有 $a$ 成立，故无合法动作。
+\end{proof}
+
+\textbf{胜利条件。}当棋盘上出现 $2048=2^{11}$ 方块（即存在单元指数 $\ge11$）时，对局记为“获胜”；获胜不终止对局，玩家可继续移动以获取更高分。由注 \ref{rem:markov}(b)，最大方块值单调不减，故事后统计“是否曾达到 $2048$”等价于检查终局棋盘是否满足 $M(s_T)\ge2048$；实现中亦可在过程中锁存胜利标志，二者等价。
+
+综上，2048 的 MDP 可写为
+\begin{equation}
+\label{eq:mdp}
+  \mathcal{M}=\bigl(\Sset,\ \Aset,\ \{\Aset(s)\}_{s\in\Sset},\ P,\ R,\ \mu,\ \gamma=1\bigr),
+\end{equation}
+其中 $\Sset$ 为可达棋盘集合，$\Aset=\{ \mathrm{U},\mathrm{R},\mathrm{D},\mathrm{L}\}$，$\Aset(s)$ 由式 \eqref{eq:legal} 给出，$P$ 由式 \eqref{eq:tile}--\eqref{eq:transition} 给出，$R$ 为合并新方块值之和，$\mu$ 由式 \eqref{eq:initial} 给出，$\gamma=1$，终止状态值约定为 $0$。图 \ref{fig:transition} 直观展示了该 MDP 的两步转移结构以及三种方法各自评估的对象。
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[
+  box/.style={draw=black!45, rounded corners=4pt, align=center, minimum height=1.05cm, minimum width=1.6cm, inner sep=5pt, font=\small},
+  arr/.style={-{Latex[length=2.6mm,width=1.8mm]}, thick, draw=black!65},
+  lbl/.style={font=\footnotesize, align=center}
+]
+  \node[box, fill=blue!7] (s) at (0,0) {$s$};
+  \node[box, fill=orange!10] (sp) at (4.0,0) {$s'=T(s,a)$};
+  \node[box, fill=blue!7] (spp) at (8.0,0) {$s''$};
+  \draw[arr] (s) -- node[lbl, above=2pt] {动作 $a$\\[1pt] $s'=T(s,a),\ r=R(s,a)$} (sp);
+  \draw[arr] (sp) -- node[lbl, above=2pt] {随机落子\\[1pt] $2$（$0.9$）或 $4$（$0.1$），均匀空单元} (spp);
+  \node[font=\scriptsize, text=keyblue, below=4pt of s, align=center] {TD-state: $V(s)$\\[1pt] Q-learning: $V_a(s)$};
+  \node[font=\scriptsize, text=keyorange, below=4pt of sp, align=center] {TD-afterstate:\\[1pt] $V(s')$};
+  \node[font=\scriptsize, text=keyblue, below=4pt of spp, align=center] {TD-state: $V(s'')$\\[1pt] Q-learning: $\max_{a'}V_{a'}(s'')$};
+  \node[font=\scriptsize, text=black!60] at (4.0,-1.85) {若 $s''$ 非终止，则进入下一步决策；重复至 $s_T$ 终止。};
+\end{tikzpicture}
+\caption{2048 单步转移的两阶段分解（对应论文图 2）。动作 $a$ 确定性地产生 afterstate $s'=T(s,a)$ 与奖励 $r=R(s,a)$，随后随机落子产生下一状态 $s''$。Q-learning 直接在状态 $s$、$s''$ 上评估四个动作值网络；TD-state 在状态 $s$、$s''$ 上评估一个状态值网络，并在动作选择时对 $s''$ 求期望；TD-afterstate 只在 afterstate $s'$ 上评估一个值函数，并在训练时从 $s''$ 贪心地计算下一 afterstate $s'_{\mathrm{next}}$。}
+\label{fig:transition}
+\end{figure}
+
+% =============================================================================
+\section{值函数与三种时序差分学习方法}
+\label{sec:methods}
+% =============================================================================
+
+本节先回顾策略、回报与值函数的定义及 Bellman 方程，然后推导 TD(0) 与 Q-learning，再分别给出论文图 4--6 的 Q-learning、TD-state、TD-afterstate 三种方案及其伪代码，最后建立三者的统一视角并比较。
+
+\subsection{策略、值函数与 Bellman 方程}
+\label{sec:methods:values}
+
+策略 $\pi:\Sset\to\Aset$ 是一个从状态到合法动作的映射（本文考虑确定性平稳策略，满足 $\pi(s)\in\Aset(s)$；一般随机策略 $\pi(a\mid s)$ 的公式见下）。记终止状态集合为 $\Sset_T=\{s\in\Sset:\Aset(s)=\varnothing\}$。在 $\gamma=1$、终止状态值为 $0$ 的约定下，状态值函数与动作值函数的定义为
+\begin{align}
+  V^\pi(s)&=\E_\pi[G_t\mid s_t=s]=\E_\pi\!\left[\sum_{k=0}^{T-t-1}r_{t+k}\ \middle|\ s_t=s\right],\label{eq:vdef}\\
+  Q^\pi(s,a)&=\E_\pi[G_t\mid s_t=s,\ a_t=a]=R(s,a)+\sum_{s''\in\Sset}P(s,a,s'')\,V^\pi(s'')
+  \label{eq:qdef}
+\end{align}
+其中后一式对任意 $a\in\Aset(s)$ 成立；对 $s$ 为终止状态约定 $V^\pi(s)=0$，对非法动作约定 $Q^\pi(s,a)$ 不作定义（实现中取 $0$ 或 $-\infty$ 掩码）。对确定性策略 $\pi$，状态值函数满足 Bellman 期望方程
+\begin{equation}
+\label{eq:bellman-v}
+  V^\pi(s)=R(s,\pi(s))+\sum_{s''\in\Sset}P\bigl(s,\pi(s),s''\bigr)\,V^\pi(s''),\qquad s\in\Sset\setminus\Sset_T,
+\end{equation}
+以及 $V^\pi(s)=\sum_{a}\pi(a\mid s)Q^\pi(s,a)$（随机策略情形）。相应的一步采样形式为：若 $a\sim\pi(\cdot\mid s)$、$s''\sim P(\cdot\mid s,a)$，则
+\[
+  V^\pi(s)=\E_{a,s''}\bigl[R(s,a)+V^\pi(s'')\bigr].
+\]
+最优值函数与 Bellman 最优方程为
+\begin{align}
+  V^*(s)&=\max_{\pi}V^\pi(s)=\max_{a\in\Aset(s)}\Bigl[R(s,a)+\sum_{s''}P(s,a,s'')V^*(s'')\Bigr],\label{eq:bellman-opt-v}\\
+  Q^*(s,a)&=R(s,a)+\sum_{s''}P(s,a,s'')\max_{a'\in\Aset(s'')}Q^*(s'',a'),\label{eq:bellman-opt-q}
+\end{align}
+且最优策略为 $\pi^*(s)=\argmax_{a\in\Aset(s)}Q^*(s,a)$。由于 $\Sset$ 与 $\Aset$ 有限、终止状态吸收，且 2048 中任意策略下对局有限步终止，上述最优方程存在唯一有界解，并存在确定性平稳最优策略 \cite{puterman1994}。需要强调：式 \eqref{eq:bellman-opt-q} 中当 $s''$ 为终止状态时 $\Aset(s'')=\varnothing$，按约定空集上的 $\max$ 为 $0$，即此时 $Q^*(s,a)=R(s,a)$；同理式 \eqref{eq:bellman-v} 中 $V^\pi(s_T)=0$。
+
+\subsection{TD(0) 与半梯度更新}
+\label{sec:methods:td0}
+
+时序差分学习 \cite{sutton1988} 用当前估计自举（bootstrap）未来回报，从而在不等待回合结束的情况下在线更新值函数；TD-Gammon \cite{tesauro1995} 的成功使这一思想在博弈学习中产生广泛影响。对固定策略 $\pi$ 的策略评估问题，TD(0) 在观测到一步转移 $(s,a,r,s'')$（其中 $a=\pi(s)$、$r=R(s,a)$、$s''\sim P(\cdot\mid s,a)$）后执行
+\begin{equation}
+\label{eq:td0}
+  V(s)\leftarrow V(s)+\alpha\bigl[r+V(s'')-V(s)\bigr],
+\end{equation}
+其中 $\alpha\in(0,1]$ 为学习率。这对应论文式 (1)。定义 \textbf{TD 误差}
+\begin{equation}
+\label{eq:td-error}
+  \delta=r+V(s'')-V(s),
+\end{equation}
+它是“一步自举目标” $r+V(s'')$ 与当前预测 $V(s)$ 之差，更新把 $V(s)$ 朝目标方向拉动 $\alpha$ 比例。式 \eqref{eq:td0} 是对 Bellman 期望方程 \eqref{eq:bellman-v} 的随机逼近：在固定 $V$ 时，$r+V(s'')$ 是方程右端 $R(s,a)+\sum_{s''}P(s,a,s'')V(s'')$ 的一个无偏样本（对 $a=\pi(s)$、$s''\sim P$ 取期望）；因此当 $\alpha$ 满足 Robbins--Monro 条件、每个状态被访问足够多次、且 $V$ 用表格表示时，TD(0) 几乎必然收敛到 $V^\pi$ \cite{sutton1988,sutton2018}。若考虑折扣 $\gamma$，目标为 $r+\gamma V(s'')$；本文 $\gamma=1$，即式 \eqref{eq:td0}。
+
+当值函数用参数 $\theta$ 逼近 $V_\theta(s)$ 时，记目标 $y=r+V_\theta(s'')$（TD 目标依赖于当前参数，但求梯度时视作常数，故称\textbf{半梯度}，semi-gradient），TD(0) 对应随机梯度步
+\begin{equation}
+\label{eq:semigradient}
+  \theta\leftarrow\theta+\alpha\bigl(y-V_\theta(s)\bigr)\nabla_\theta V_\theta(s).
+\end{equation}
+第 \ref{sec:ntuple:update} 节将证明：对 n 元组网络，$\nabla_\theta V_\theta(s)$ 就是 17 个元组各自命中地址上的指示向量，因而式 \eqref{eq:semigradient} 恰好给出论文的 LUT 更新公式。Q-learning 使用最优 Bellman 方程 \eqref{eq:bellman-opt-q} 的自举目标 $r+\max_{a'}Q(s'',a')$，见式 \eqref{eq:qlearning}。
+
+\subsection{对局引擎：评估函数驱动的贪心对局}
+\label{sec:methods:engine}
+
+三种方法共享同一个对局引擎（论文图 3）：在第 $t$ 步，给定当前状态 $s_t$，用评估函数 $\Eval(s_t,a)$ 对每个合法动作打分，选择得分最高者
+\begin{equation}
+\label{eq:greedy}
+  a_t=\argmax_{a\in\Aset(s_t)}\Eval(s_t,a),
+\end{equation}
+若并列则取规范动作顺序 $\mathrm{U},\mathrm{R},\mathrm{D},\mathrm{L}$ 中靠前者（本复现实现采用严格大于比较，详见第 \ref{sec:impl:numeric} 节）。随后执行 $s_t'=T(s_t,a_t)$、得到 $r_t=R(s_t,a_t)$，并在 $s_t'$ 上随机落子得到 $s_{t+1}$；若开启学习，则用观测到的 $(s_t,a_t,r_t,s_t',s_{t+1})$ 调用相应的 $\LearnEval$；否则只累计得分。对局持续到 $s_T$ 终止。训练与评估的唯一区别是是否调用 $\LearnEval$；评估时策略完全贪心且不更新权重。算法 \ref{alg:engine} 给出论文图 3 的伪代码。
+
+\begin{algorithm}[htbp]
+\caption{带评估函数的对局引擎（对应论文图 3）}
+\label{alg:engine}
+\begin{algorithmic}[1]
+\Require 评估函数 $\Eval$、学习开关 $\mathrm{learning}\in\{\text{真},\text{假}\}$
+\Ensure 本局总分 $\mathrm{score}$
+\Function{PlayGame}{}
+  \State $\mathrm{score}\gets 0$
+  \State $s\gets \textsc{InitializeGameState}()$ \Comment{两次随机落子}
+  \While{$\lnot\textsc{IsTerminalState}(s)$}
+    \State $a\gets \argmax_{a'\in\Aset(s)}\Eval(s,a')$
+    \State $r,s',s''\gets \textsc{MakeMove}(s,a)$
+    \If{$\mathrm{learning}$}
+      \State $\LearnEval(s,a,r,s',s'')$
+    \EndIf
+    \State $\mathrm{score}\gets \mathrm{score}+r$
+    \State $s\gets s''$
+  \EndWhile
+  \State \Return $\mathrm{score}$
+\EndFunction
+\Statex
+\Function{MakeMove}{$s,a$}
+  \State $s',r\gets \textsc{ComputeAfterstate}(s,a)$ \Comment{$s'=T(s,a),\ r=R(s,a)$}
+  \State $s''\gets \textsc{AddRandomTile}(s')$ \Comment{按式 \eqref{eq:tile} 随机落子}
+  \State \Return $(r,s',s'')$
+\EndFunction
+\end{algorithmic}
+\end{algorithm}
+
+\subsection{Q-learning：动作值函数（论文图 4）}
+\label{sec:methods:q}
+
+Q-learning \cite{watkins1992} 直接学习最优动作值函数 $Q^*$。论文图 4 的实现方式是：因为 2048 只有四个动作，维护四个状态值函数 $V_a:\Sset\to\R$（$a\in\Aset$），其中 $V_a(s)$ 估计“在 $s$ 执行动作 $a$ 后能获得的期望累计回报”，即 $Q(s,a)$；每个 $V_a$ 由一个 n 元组网络表示（四个网络各有独立 LUT，共 $4\times860{,}625=3{,}442{,}500$ 个权重）。动作选择直接比较四个网络：
+\begin{equation}
+\label{eq:q-eval}
+  \Eval(s,a)=V_a(s),\qquad \pi(s)=\argmax_{a\in\Aset(s)}V_a(s).
+\end{equation}
+学习时，观测到转移 $(s,a,r,s',s'')$ 后，按论文式 (2) 的 Q-learning 更新
+\begin{equation}
+\label{eq:qlearning}
+  V_a(s)\leftarrow V_a(s)+\alpha\Bigl[r+\max_{a'\in\Aset(s'')}V_{a'}(s'')-V_a(s)\Bigr],
+\end{equation}
+其中若 $s''$ 终止，则 $\max_{a'\in\Aset(s'')}V_{a'}(s'')=0$，目标为 $r$；更新只修改被选动作 $a$ 对应的网络 $V_a$，其他三个网络保持不变。论文图 4 与算法 \ref{alg:q} 给出该过程。注意式 \eqref{eq:qlearning} 的目标使用 $\max_{a'}$ 而与行为策略无关，因此 Q-learning 是\textbf{离策略（off-policy）}算法：它直接逼近 Bellman 最优方程 \eqref{eq:bellman-opt-q} 的解 $Q^*$。在表格表示、有界奖励、所有状态--动作对被访问无穷多次且步长满足 Robbins--Monro 条件时，Q-learning 几乎必然收敛到 $Q^*$ \cite{watkins1992}；但本文使用线性函数逼近且行为策略贪心（无显式探索），不满足上述充分条件，故只把它作为在线控制算法使用，其收敛性无一般保证（见第 \ref{sec:methods:compare} 节的讨论）。
+
+\begin{algorithm}[htbp]
+\caption{Q-learning 的评估与学习（对应论文图 4）}
+\label{alg:q}
+\begin{algorithmic}[1]
+\Function{Evaluate}{$s,a$}
+  \State \Return $V_a(s)$
+\EndFunction
+\Statex
+\Function{LearnEvaluation}{$s,a,r,s',s''$}
+  \If{$s''$ 终止}
+    \State $v_{\mathrm{next}}\gets 0$
+  \Else
+    \State $v_{\mathrm{next}}\gets \max_{a'\in\Aset(s'')}V_{a'}(s'')$
+  \EndIf
+  \State $V_a(s)\gets V_a(s)+\alpha\bigl(r+v_{\mathrm{next}}-V_a(s)\bigr)$
+\EndFunction
+\end{algorithmic}
+\end{algorithm}
+
+\subsection{TD-state：状态值函数（论文图 5）}
+\label{sec:methods:tdstate}
+
+TD-state 用一个 n 元组网络表示状态值函数 $V:\Sset\to\R$（$860{,}625$ 个权重）。评估动作 $a$ 时，先计算确定性 afterstate $s'=T(s,a)$ 与奖励 $r=R(s,a)$，再枚举 $s'$ 上所有可能的随机落子结果 $S''(s,a)$（至多 $30$ 个），按转移概率求期望：
+\begin{equation}
+\label{eq:tdstate-eval}
+  \Eval(s,a)=R(s,a)+\sum_{s''\in S''(s,a)}P(s,a,s'')\,V(s''),
+  \qquad \pi(s)=\argmax_{a\in\Aset(s)}\Eval(s,a),
+\end{equation}
+其中对终止后继 $s''$ 约定 $V(s'')=0$：其概率质量 $P(s,a,s'')$ 仍计入求和，但对应取值为 $0$（详见下文）。这对应论文图 5 的 $\mathrm{EVALUATE}$。学习则是对观测到的单步转移 $(s,a,r,s',s'')$ 执行 TD(0) 更新
+\begin{equation}
+\label{eq:tdstate-learn}
+  V(s)\leftarrow V(s)+\alpha\bigl[r+V(s'')-V(s)\bigr],
+\end{equation}
+其中 $s''$ 是本次随机落子实际产生的后继状态；若 $s''$ 终止，$V(s'')=0$，目标为 $r$。算法 \ref{alg:tdstate} 给出论文图 5 的伪代码。
+
+\begin{algorithm}[htbp]
+\caption{TD-state 的评估与学习（对应论文图 5）}
+\label{alg:tdstate}
+\begin{algorithmic}[1]
+\Function{Evaluate}{$s,a$}
+  \State $s',r\gets \textsc{ComputeAfterstate}(s,a)$
+  \State $\mathcal{S}''\gets \textsc{AllPossibleNextStates}(s')$ \Comment{至多 $2e(s')\le30$ 个}
+  \State \Return $r+\sum_{s''\in\mathcal{S}''}P(s,a,s'')\,V(s'')$
+\EndFunction
+\Statex
+\Function{LearnEvaluation}{$s,a,r,s',s''$}
+  \State $V(s)\gets V(s)+\alpha\bigl(r+V(s'')-V(s)\bigr)$
+\EndFunction
+\end{algorithmic}
+\end{algorithm}
+
+需要特别约定的是式 \eqref{eq:tdstate-eval} 中的终止后继：求和遍历随机落子的全部 $2e(s')$ 个后继（包括终止后继），若某个后继 $s''$ 为终止状态，则该项取 $V(s'')=0$——其概率质量 $P(s,a,s'')$ 仍保留在期望中，只是对应取值为 $0$；这与 TD 更新以及另两种方法中 $V(s_T)=0$ 的约定一致。由引理 \ref{lem:empty} 与命题 \ref{prop:terminal}，终止后继只可能在 afterstate 恰有一个空单元（$e(s')=1$）时出现：此时随机落子把棋盘填满，若满棋盘无相邻等值对，则该后继终止。
+
+这里有一个关键细节：\textbf{动作评估}使用对全部可能后继状态的期望（因此需要知道转移概率 $P$ 与奖励函数 $R$，即需要环境模型），而\textbf{学习更新}只使用实际观测到的单个后继 $s''$ 作 TD(0) 目标 $r+V(s'')$。换言之，TD-state 用模型做“策略改进”（对所有机会节点求期望以选出更好的动作），用采样转移做“策略评估”（TD(0) 更新当前策略的值）。当 $V$ 精确等于当前贪心策略 $\pi$ 的状态值时，式 \eqref{eq:tdstate-eval} 的 $\Eval(s,a)$ 就是 $Q^\pi(s,a)$，故贪心选动作即策略改进；学习更新则把 $V$ 拉向新策略的值。这构成了一个在线近似策略迭代（approximate policy iteration）过程。
+
+\subsection{TD-afterstate：afterstate 值函数（论文图 6）}
+\label{sec:methods:tdafter}
+
+TD-afterstate 只用一个 n 元组网络，但学习对象不再是状态值 $V(s)$，而是 afterstate 值函数 $V:\Sset_{\mathrm{after}}\to\R$，其中 $\Sset_{\mathrm{after}}=\{T(s,a): s\in\Sset,\ a\in\Aset(s)\}$ 为 afterstate 集合。直观上，$V(s')$ 估计“当前处于 afterstate $s'$、尚未放置随机新方块，从此刻起直至对局结束的期望累计奖励”（不含到达 $s'$ 的那一步已获得的奖励 $r$）。在 afterstate 表示下：
+\begin{itemize}[leftmargin=2.2em,itemsep=1pt,topsep=2pt]
+  \item \textbf{动作评估}只计算一次确定性 afterstate：
+  \begin{equation}
+  \label{eq:tdafter-eval}
+    \Eval(s,a)=R(s,a)+V\bigl(T(s,a)\bigr),\qquad \pi(s)=\argmax_{a\in\Aset(s)}\Eval(s,a).
+  \end{equation}
+  这对应论文图 6 的 $\mathrm{EVALUATE}$。
+  \item \textbf{学习}：观测到 $(s,a,r,s',s'')$ 后，先判断随机落子后的 $s''$ 是否终止。若终止，则从 afterstate $s'$ 起再无后续动作与奖励，目标为 $0$；否则用当前评估函数在 $s''$ 上贪心地选出下一步动作 $a_{\mathrm{next}}=\pi(s'')$，计算下一 afterstate $s'_{\mathrm{next}}=T(s'',a_{\mathrm{next}})$ 与其奖励 $r_{\mathrm{next}}=R(s'',a_{\mathrm{next}})$，以 $r_{\mathrm{next}}+V(s'_{\mathrm{next}})$ 为目标做 TD(0) 更新：
+  \begin{equation}
+  \label{eq:tdafter-learn}
+    V(s')\leftarrow V(s')+\alpha\Bigl[y_{\mathrm{after}}-V(s')\Bigr],\qquad
+    y_{\mathrm{after}}=
+    \begin{cases}
+      0, & s''\ \text{终止},\\
+      r_{\mathrm{next}}+V\bigl(T(s'',a_{\mathrm{next}})\bigr), & \text{否则}.
+    \end{cases}
+  \end{equation}
+\end{itemize}
+算法 \ref{alg:tdafter} 给出论文图 6 的伪代码，并补上 $s''$ 终止时的目标 $0$；这与参考 Java 的 \texttt{TDAfterstateLearn} 一致：终止时 \texttt{correctActionValue} 保持 $0$，否则用下一状态的贪心动作值作为目标。注意：$V(s')$ 的目标不含到达 $s'$ 时已获得的奖励 $r$；$r$ 已在式 \eqref{eq:tdafter-eval} 中计入动作评估，并在对局得分中累计，二者不重复计算。
+
+\begin{algorithm}[htbp]
+\caption{TD-afterstate 的评估与学习（对应论文图 6）}
+\label{alg:tdafter}
+\begin{algorithmic}[1]
+\Function{Evaluate}{$s,a$}
+  \State $s',r\gets \textsc{ComputeAfterstate}(s,a)$
+  \State \Return $r+V(s')$
+\EndFunction
+\Statex
+\Function{LearnEvaluation}{$s,a,r,s',s''$}
+  \If{$s''$ 终止}
+    \State $y\gets 0$ \Comment{无后续动作与奖励}
+  \Else
+    \State $a_{\mathrm{next}}\gets \argmax_{a'\in\Aset(s'')}\Eval(s'',a')$
+    \State $s'_{\mathrm{next}},r_{\mathrm{next}}\gets \textsc{ComputeAfterstate}(s'',a_{\mathrm{next}})$
+    \State $y\gets r_{\mathrm{next}}+V(s'_{\mathrm{next}})$
+  \EndIf
+  \State $V(s')\gets V(s')+\alpha\bigl(y-V(s')\bigr)$
+\EndFunction
+\end{algorithmic}
+\end{algorithm}
+
+TD-afterstate 的模型需求与 TD-state 有本质区别：它\textbf{不需要转移概率 $P$}。动作评估只需确定性算子 $T$ 与奖励 $R$（一次 afterstate 计算加一次查表）；学习只需按实际落子结果 $s''$ 采样，再用当前贪心动作计算下一 afterstate。论文第 IV-A 节指出：与 TD-state 相比，TD-afterstate 的动作评估几乎和 Q-learning 一样快（每个动作仅一次 afterstate 评估），且“不需要转移概率”。这与“决策后状态”思想 \cite{powell2007} 完全一致：随机性发生在决策之后，把决策后的确定性状态作为值函数的自变量，就能把机会节点的期望从决策时刻移到值函数的定义/学习之中。
+
+\subsection{统一视角、理论关系与比较}
+\label{sec:methods:compare}
+
+\paragraph{afterstate 值与状态值的关系。}
+为把三种方法放在同一框架下，定义策略 $\pi$ 的 afterstate 值函数
+\begin{equation}
+\label{eq:afterstate-def}
+  V^\pi_{\mathrm{after}}(s')=\E_\pi\!\left[\sum_{k=0}^{T-t-1}r_{t+k}\ \middle|\ s'_t=s'\right],
+\end{equation}
+其中 $s'_t$ 为时刻 $t$ 动作执行后的 afterstate（在随机落子之前），之后的奖励从随机落子后的下一状态 $s''$ 开始计算。将“先随机落子、再按 $\pi$ 行动”展开，有
+\begin{equation}
+\label{eq:afterstate-bellman}
+  V^\pi_{\mathrm{after}}(s')=\sum_{s''\in\Sset}P_{\mathrm{tile}}(s''\mid s')\,
+  \begin{cases}
+    0, & s''\ \text{终止},\\
+    R\bigl(s'',\pi(s'')\bigr)+V^\pi_{\mathrm{after}}\bigl(T(s'',\pi(s''))\bigr), & \text{否则},
+  \end{cases}
+\end{equation}
+其中注意 $P_{\mathrm{tile}}(s''\mid s')$ 只依赖 $s'$，由式 \eqref{eq:tile} 给出。另一方面，由一步展开即得状态值与 afterstate 值的关系
+\begin{equation}
+\label{eq:state-after-relation}
+  V^\pi(s)=R\bigl(s,\pi(s)\bigr)+V^\pi_{\mathrm{after}}\bigl(T(s,\pi(s))\bigr).
+\end{equation}
+此外，将式 \eqref{eq:afterstate-bellman} 与式 \eqref{eq:state-after-relation} 结合，可得
+\begin{equation}
+\label{eq:after-eq-expect}
+  V^\pi_{\mathrm{after}}(s')=\sum_{s''}P_{\mathrm{tile}}(s''\mid s')\,V^\pi(s''),
+\end{equation}
+因为从 $s'$ 随机落子得到 $s''$ 后，从 $s''$ 起的期望回报正是 $V^\pi(s'')$（终止时 $V^\pi(s'')=0$）。式 \eqref{eq:after-eq-expect} 表明：afterstate 值等于对随机落子后继的状态值的期望；这解释了为什么 TD-state 与 TD-afterstate 在精确值下给出相同的动作评估，也解释了两者在近似与学习上的差异。
+
+\begin{proposition}[三种评估的精确关系]
+\label{prop:relation}
+设 $\pi$ 为任一策略，$V^\pi$ 与 $V^\pi_{\mathrm{after}}$ 分别为其状态值与 afterstate 值，则对所有 $s\in\Sset$ 与 $a\in\Aset(s)$：
+\begin{align}
+  Q^\pi(s,a)&=R(s,a)+\sum_{s''}P(s,a,s'')\,V^\pi(s'')=R(s,a)+V^\pi_{\mathrm{after}}\bigl(T(s,a)\bigr),\label{eq:prop-q}\\
+  \Eval_{\text{TD-state}}(s,a)&=R(s,a)+\sum_{s''}P(s,a,s'')\,V(s'')\notag\\
+  &\overset{V=V^\pi}{=}R(s,a)+V^\pi_{\mathrm{after}}\bigl(T(s,a)\bigr)\notag\\
+  &=\Eval_{\text{TD-afterstate}}(s,a)\big|_{V=V^\pi_{\mathrm{after}}}.\label{eq:prop-eval}
+\end{align}
+\end{proposition}
+
+\begin{proof}
+式 \eqref{eq:prop-q} 的第一等式由 $Q^\pi$ 定义 \eqref{eq:qdef} 得到；第二等式由式 \eqref{eq:after-eq-expect} 与 $s'=T(s,a)$ 得到。式 \eqref{eq:prop-eval} 直接代入式 \eqref{eq:tdstate-eval} 与 \eqref{eq:tdafter-eval} 即得。
+\end{proof}
+
+命题 \ref{prop:relation} 揭示了三种方法的统一结构：TD-state 与 TD-afterstate 学习的是同一个数学对象（策略 $\pi$ 的 afterstate 值）的两种等价表示——TD-state 存状态值 $V(s'')$、在决策时对随机落子求期望，TD-afterstate 直接存期望 $V(s')$、在训练时从采样后继自举。Q-learning 则学习最优动作值 $Q^*(s,a)$，用四个网络分别表示四个动作，目标含 $\max$，属于离策略最优控制，与前两者（对当前贪心策略做策略评估/改进）在目标算子上不同。
+
+\paragraph{三种方法的差异。}表 \ref{tab:methods} 从学习的值函数与网络、动作评估、学习目标以及模型需求与算法类型四个维度总结三种方法。其核心差异可归纳为三点：
+\begin{enumerate}[leftmargin=2.2em,itemsep=1pt,topsep=2pt]
+  \item \textbf{是否依赖转移概率模型}：TD-state 的动作评估必须对 $S''(s,a)$（至多 $30$ 个后继）按 $P$ 求期望，因此需要知道转移概率 $P$ 与奖励 $R$；TD-afterstate 的动作评估只需确定性 afterstate $T(s,a)$ 与 $R(s,a)$，学习只需采样一个 $s''$，故不需要 $P$；Q-learning 同样不需要 $P$，因为它的评估只查当前状态的四个动作网络，学习目标只用采样后继 $s''$ 上的动作值。
+  \item \textbf{动作评估开销}：Q-learning 每步对四个动作各求值一次（每个网络 17 次查表），属于 $O(4\times17)$；TD-afterstate 每步对四个动作各计算一次 afterstate 并查表（$O(4\times(16+17))$），另在训练目标中多做一次“在 $s''$ 上贪心选下一动作”的评估（约 $4$ 次 afterstate 评估）；TD-state 每步对每个动作枚举至多 $30$ 个后继各求值一次（朴素实现最坏 $4\times30\times17=2040$ 次查表，实现中利用期望的代数展开显著降低常数，见附录 \ref{app:derivation}），是三者中最慢的。这与论文表 II 的 CPU 时间（TD-state 约 $3\times$ TD-afterstate）一致；Q-learning 的 CPU 时间最短还与其对局更短（得分更低）有关（见第 \ref{sec:ntuple:complexity} 节）。
+  \item \textbf{目标算子与数据共享}：Q-learning 的目标含 $\max_{a'}$，学习 $Q^*$，但把样本按所选动作分给四个独立网络，每个网络只从“选了该动作”的转移中学习，且四个网络之间不共享权重；TD-state 与 TD-afterstate 只有一个网络，所有动作的转移样本共同训练同一个值函数，样本效率更高；TD-afterstate 的目标含下一贪心动作的 afterstate 值，相当于对 afterstate 值做一步贪心策略改进，因此其学习曲线与最终胜率在论文中最好。
+\end{enumerate}
+
+\begin{table}[htbp]
+\centering
+\caption{三种方法的数学对比（对应论文第 III-C 节与图 4--6）}
+\label{tab:methods}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\renewcommand{\arraystretch}{1.15}
+\begin{tabularx}{\textwidth}{@{}L{1.95cm}L{2.4cm}L{3.3cm}L{3.95cm}Y@{}}
+\toprule
+方法 & 学习的值函数与网络 & 动作选择 $\Eval(s,a)$ & 学习目标 $y$（更新点 $x$） & 模型需求与算法类型 \\
+\midrule
+Q-learning &
+$Q(s,a)\approx V_a(s)$；4 个 n 元组网络（$4\times860{,}625$ 权重） &
+$V_a(s)$；$\pi(s)=\argmax_{a\in\Aset(s)}V_a(s)$ &
+$x=s$（更新网络 $V_a$）；$y=r+\max_{a'}V_{a'}(s'')$；$s''$ 终止时 $y=r$ &
+不需 $P$；离策略最优控制（目标含 $\max$）；策略评估与改进合并 \\
+\addlinespace
+TD-state &
+$V(s)\approx V^\pi(s)$；1 个 n 元组网络（$860{,}625$ 权重） &
+$R(s,a)+\sum_{s''}P(s,a,s'')V(s'')$；至多 $30$ 个后继，终止后继取 $V=0$ &
+$x=s$；$y=r+V(s'')$；$s''$ 终止时 $y=r$ &
+评估需 $P$（$R$ 同）；在线近似策略迭代：模型求期望选动作，TD(0) 评估当前策略 \\
+\addlinespace
+TD-afterstate &
+$V(s')\approx V^\pi_{\mathrm{after}}(s')$；1 个 n 元组网络（$860{,}625$ 权重） &
+$R(s,a)+V(T(s,a))$；仅 1 个确定性 afterstate &
+$x=s'=T(s,a)$；$s''$ 终止时 $y=0$；否则 $y=r_{\mathrm{next}}+V(s'_{\mathrm{next}})$，其中 $a_{\mathrm{next}}=\pi(s'')$、$s'_{\mathrm{next}}=T(s'',a_{\mathrm{next}})$ &
+不需 $P$（只需确定性 $T,R$，学习用采样 $s''$）；对 afterstate 值的贪心 TD(0)（策略评估 + 贪心改进） \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\paragraph{关于探索与数据多样性。}
+三种方法均\textbf{不使用显式探索}：行为策略为纯贪心（$\varepsilon=0$），没有 $\varepsilon$-greedy、Boltzmann 或乐观初始化（所有权重初始化为 $0$，见第 \ref{sec:ntuple:update} 节）。论文第 VI-C 节明确说明其初步尝试的 $\varepsilon$-greedy 探索并未提升性能，原因是 2048 的环境本身具有随机性（每一步都随机落子），即使策略固定，对局轨迹与访问到的状态也足够多样化，无需额外探索。需要注意，在 $\varepsilon=0$ 下三种方法均只沿当前贪心策略采样；Q-learning 虽在目标中取 $\max$，但行为仍为贪心，因此其“离策略”性质在本文实验中并未用于探索未选动作，这也部分解释了它在有限训练局数内学习较慢的现象。实际实现中并列动作按规范顺序 $\mathrm{U},\mathrm{R},\mathrm{D},\mathrm{L}$ 取首个最大值；零初始化下初期评估值全为 $0$（Q-learning）或 $r$（TD-state、TD-afterstate），故初始行为分别偏向首个合法动作或最大即时奖励动作，随后在随机落子的多样性驱动下学习。
+
+% =============================================================================
+\section{N 元组网络函数逼近}
+\label{sec:ntuple}
+% =============================================================================
+
+\subsection{动机与线性特征视角}
+\label{sec:ntuple:motivation}
+
+由第 \ref{sec:mdp:state} 节，2048 的状态空间规模在 $10^{18}$--$10^{21}$ 量级，无法为每个状态或状态--动作对单独存一个权重；同时，值函数必须在很少的样本下泛化到相似局面。论文采用系统化 n 元组网络 \cite{lucas2007,jaskowski2014}：把棋盘划分为若干预定义的小块（元组），每个元组观察其覆盖单元上的方块模式并查一张查找表（look-up table, LUT），网络输出为所有元组查表值之和。n 元组网络在 Othello \cite{buro1999,lucas2007,szubert2013}、Connect-4 \cite{thill2012} 等棋类中已被证明是高效的值函数逼近器；其优点是：每个元组只学习局部模式，参数共享使相似局面得到相近评估；评估与更新都只需 $m$ 次查表，速度极快；且函数关于权重是线性的，便于推导与实现。
+
+\subsection{n 元组网络的定义与棋盘编码}
+\label{sec:ntuple:def}
+
+\begin{definition}[n 元组网络]
+\label{def:ntuple}
+一个 n 元组网络由 $m$ 个元组组成。第 $i$ 个元组（$i=1,\dots,m$）由长度为 $n_i$ 的预定棋盘位置序列
+\[
+  L_i=(l_{i,1},l_{i,2},\dots,l_{i,n_i}),\qquad l_{i,j}\in\{0,\dots,15\}\ \text{两两不同},
+\]
+以及查找表 $\LUT_i\in\R^{c^{n_i}}$（共 $c^{n_i}$ 项）组成，其中 $c$ 为每格可能取值的个数。给定棋盘 $s$，记编码后的棋盘为 $x(s)\in\{0,\dots,c-1\}^{16}$，第 $i$ 个元组观察到的模式为 $v_i(s)=(x_{l_{i,1}}(s),\dots,x_{l_{i,n_i}}(s))$，定义其地址与输出
+\begin{align}
+  \idx_i\bigl(v_{i,1},\dots,v_{i,n_i}\bigr)&=\sum_{j=1}^{n_i}v_{i,j}\,c^{\,j-1},\label{eq:index-paper}\\
+  f_i(s)&=\LUT_i\bigl[\idx_i(v_i(s))\bigr],\qquad
+  f(s)=\sum_{i=1}^{m}f_i(s)=\sum_{i=1}^{m}\LUT_i\bigl[\idx_i(v_i(s))\bigr].\label{eq:ntuple-value}
+\end{align}
+\end{definition}
+
+\paragraph{棋盘编码。}在 2048 中，空单元编码为 $0$，含值为 $2^k$ 方块的单元编码为 $k$（例如 $2\mapsto1$、$4\mapsto2$、$8\mapsto3$、$128\mapsto7$、$16384\mapsto14$）。理论上单个方块最大可达 $2^{17}$（指数 $0,\dots,17$ 共 $18$ 种），但论文把所有实验的每格取值数限制为
+\[
+  c=15\quad\Longleftrightarrow\quad x_{r,c}(s)\in\{0,1,\dots,14\},
+\]
+理由是实际对局中几乎没有可信报道出现过大于 $2^{14}=16384$ 的方块（论文脚注 3），把 $c$ 从 $18$ 降到 $15$ 可使每个 4 元组的权重数从 $18^4=104{,}976$ 降到 $15^4=50{,}625$，从而把整个网络的参数量控制在可训练规模。为此，当棋盘上出现 $2^{15},2^{16},2^{17}$ 等超过 $2^{14}$ 的方块时，编码时将其指数\textbf{截断}为 $14$（即 $\min(k,14)$）；注意截断只作用于网络输入编码，奖励、得分与 TD 目标中的数值均保持精确，不受截断影响。本复现 \texttt{src/models/ntuple.py} 的 \texttt{encode\_exponents} 即按此实现，\texttt{config.MAX\_EXPONENT=14}；在标准 17 元组网络 500{,}000 局训练中，$16384$ 方块可以被构造出来（论文第 V 节亦观察到训练中后期学会构造 $16384$ 方块），而 $32768$ 及以上在标准网络下几乎不出现，因此截断对结果影响可忽略。表 \ref{tab:encoding} 给出方块值与编码的对应关系。
+
+\begin{table}[htbp]
+\centering
+\caption{2048 方块值到 n 元组网络输入的编码（$c=15$）}
+\label{tab:encoding}
+\footnotesize
+\setlength{\tabcolsep}{2.4pt}
+\begin{tabular}{@{}l*{16}{c}@{}}
+\toprule
+方块值 & 空 & $2$ & $4$ & $8$ & $16$ & $32$ & $64$ & $128$ & $256$ & $512$ & $1024$ & $2048$ & $4096$ & $8192$ & $16384$ & $\ge32768$ \\
+\midrule
+编码 $x$ & $0$ & $1$ & $2$ & $3$ & $4$ & $5$ & $6$ & $7$ & $8$ & $9$ & $10$ & $11$ & $12$ & $13$ & $14$ & $14$（截断） \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{地址约定：论文公式与实现的大端形式。}
+论文在 n 元组定义中采用小端（最低位对应元组第一个单元）的地址 $\sum_{j=1}^{n_i}v_{i,j}c^{j-1}$。参考 Java 实现（\texttt{NTuple.address}）与本复现实现则采用大端形式：元组内单元按扁平索引升序排列为 $(l_{i,1},\dots,l_{i,n_i})$，地址为
+\begin{equation}
+\label{eq:index-impl}
+  \idx_i(v_{i,1},\dots,v_{i,n_i})=\sum_{j=1}^{n_i}v_{i,j}\,c^{\,n_i-j}
+  =v_{i,1}c^{3}+v_{i,2}c^{2}+v_{i,3}c+v_{i,4}\quad(n_i=4,\ c=15),
+\end{equation}
+即权重为 $(15^3,15^2,15,1)=(3375,225,15,1)$（\texttt{config.POSITION\_WEIGHTS}）。两种约定只相差元组内单元次序的翻转：若把元组位置顺序反转，大端地址与小端地址一一对应。由于元组的位置序列本身也是网络架构的一部分，反转单元顺序只是对同一元组集合的重新编号，网络的表达能力与学习等价；差异仅体现在 LUT 地址布局与检查点存储上。本复现采用式 \eqref{eq:index-impl} 以与参考 Java 实现保持逐地址一致。论文图 7 的例子：某 4 元组观察到模式 $(0,1,3,0)$（空、$2$、$8$、空）时返回其 LUT 表项 $-2.01$；按式 \eqref{eq:index-impl}，该模式地址为 $0\cdot3375+1\cdot225+3\cdot15+0=270$（按小端式 \eqref{eq:index-paper} 则为 $0+15+675+0=690$，仅是地址编号差异）。
+
+\paragraph{线性特征表示。}
+把所有权重展平为向量 $w\in\R^{W}$，$W=\sum_{i=1}^{m}c^{n_i}$；定义特征向量 $\phi(s)\in\{0,1\}^{W}$，其第 $i$ 个元组块中只有地址 $\idx_i(v_i(s))$ 处为 $1$、其余为 $0$。于是
+\begin{equation}
+\label{eq:linear}
+  f(s)=w^\top\phi(s)=\sum_{i=1}^{m}w_{i,\idx_i(v_i(s))},\qquad \|\phi(s)\|_0=m.
+\end{equation}
+$f$ 关于 $w$ 是\textbf{线性}函数，且每个状态恰好激活 $m$ 个特征（每个元组一个）。当 $m=17$ 时，$f$ 是 $17$ 个查找表项之和；线性结构是第 \ref{sec:ntuple:update} 节权重更新推导的关键。
+
+\subsection{标准 17 元组架构}
+\label{sec:ntuple:arch}
+
+论文第 IV-A 节采用结构简单、性能良好的系统化（systematic）n 元组架构 \cite{jaskowski2014}：只使用长度为 $4$ 的元组，共 $17$ 个，包括：
+\begin{itemize}[leftmargin=2.2em,itemsep=1pt,topsep=2pt]
+  \item $4$ 个水平 4 元组 $R_r=\{(r,0),(r,1),(r,2),(r,3)\}$，$r=0,1,2,3$；
+  \item $4$ 个垂直 4 元组 $C_c=\{(0,c),(1,c),(2,c),(3,c)\}$，$c=0,1,2,3$；
+  \item $9$ 个 $2\times2$ 方形 4 元组 $S_{r,c}=\{(r,c),(r,c+1),(r+1,c),(r+1,c+1)\}$，$r,c\in\{0,1,2\}$。
+\end{itemize}
+总元组数为 $m=4+4+9=17$。每个元组有 $c^4=15^4=50{,}625$ 个权重，故每个网络的权重总数为
+\begin{equation}
+\label{eq:weight-count}
+  W=17\times 15^4=17\times 50{,}625=860{,}625,
+\end{equation}
+与论文第 IV-A 节报告的 $17\times 15^4=860{,}625$ 一致。Q-learning 使用四个独立网络，权重总数为 $4W=3{,}442{,}500$。所有权重初始化为 $0$（与论文一致），即 $f\equiv0$；这也意味着网络没有任何先验偏置，全部评估能力来自 TD 更新。注意：本复现\textbf{不}实现论文第 V 节的对称采样（symmetric sampling）与 $2\times3$ 矩形 6 元组大网络；标准 17 元组网络中的每个元组拥有独立 LUT，元组之间不共享权重，也不做旋转/反射等变展开（对应 Java 的 \texttt{IdentitySymmetryExpander}）——这正是论文第 IV 节“标准网络”的设定。
+
+图 \ref{fig:tuples} 给出 17 元组在棋盘上的布局示意，表 \ref{tab:tuples} 给出每个元组按本复现规范顺序的编号、类型与扁平单元索引。需要说明：参考 Java 实现由工厂类生成元组后按位置字典序排序，而本复现采用“行元组 $\to$ 列元组 $\to$ 方形元组”的规范顺序（\texttt{config.TUPLE\_CELLS}）；两者包含的 17 个元组集合完全相同，只是元组编号与检查点中权重块的排列顺序不同，网络函数与学习过程等价。元组内部单元一律按扁平索引 $p(r,c)=4r+c$ 升序排列，以便用式 \eqref{eq:index-impl} 计算地址。
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[scale=0.66, transform shape,
+  lab/.style={font=\scriptsize},
+  ttl/.style={font=\small}
+]
+% ---------- (a) horizontal ----------
+\foreach \r in {0,...,3} {
+  \ifcase\r\def\rc{blue!22}\or\def\rc{teal!24}\or\def\rc{orange!26}\or\def\rc{violet!22}\fi
+  \foreach \c in {0,...,3} {
+    \fill[\rc, rounded corners=1.5pt] (\c, 3-\r) rectangle ++(0.92,0.92);
+    \draw[black!35, rounded corners=1.5pt] (\c, 3-\r) rectangle ++(0.92,0.92);
+  }
+  \node[lab, anchor=west] at (4.12, 3-\r+0.46) {$R_{\r}$};
+}
+\node[ttl] at (2.0,-0.78) {(a) 4 个水平 4 元组};
+% ---------- (b) vertical ----------
+\foreach \c in {0,...,3} {
+  \ifcase\c\def\cc{blue!22}\or\def\cc{teal!24}\or\def\cc{orange!26}\or\def\cc{violet!22}\fi
+  \foreach \r in {0,...,3} {
+    \fill[\cc, rounded corners=1.5pt] (5.5+\c, 3-\r) rectangle ++(0.92,0.92);
+    \draw[black!35, rounded corners=1.5pt] (5.5+\c, 3-\r) rectangle ++(0.92,0.92);
+  }
+  \node[lab] at (5.5+\c+0.46, -0.34) {$C_{\c}$};
+}
+\node[ttl] at (7.5,-0.78) {(b) 4 个垂直 4 元组};
+% ---------- (c) squares ----------
+\foreach \r in {0,...,3} {
+  \foreach \c in {0,...,3} {
+    \fill[black!4, rounded corners=1.5pt] (11.0+\c, 3-\r) rectangle ++(0.92,0.92);
+    \draw[black!25, rounded corners=1.5pt] (11.0+\c, 3-\r) rectangle ++(0.92,0.92);
+  }
+}
+\foreach \r in {0,...,2} {
+  \ifcase\r\def\sqcol{red!70}\or\def\sqcol{green!50!black}\or\def\sqcol{blue!70}\fi
+  \foreach \c in {0,...,2} {
+    \draw[\sqcol, line width=0.75pt, rounded corners=3pt]
+      (11.0+\c-0.06, 3-\r-0.06) rectangle ++(2.0,2.0);
+    \node[font=\tiny, text=\sqcol] at (11.0+\c+0.42, 3-\r+0.42) {$S_{\r\c}$};
+  }
+}
+\node[ttl] at (13.0,-0.78) {(c) 9 个 $2\times2$ 方形 4 元组};
+\end{tikzpicture}
+\caption{标准 17 元组架构在 $4\times4$ 棋盘上的布局（对应论文图 8）。(a) 4 个水平 4 元组 $R_0,\dots,R_3$；(b) 4 个垂直 4 元组 $C_0,\dots,C_3$；(c) 9 个 $2\times2$ 方形 4 元组 $S_{r,c}$，以颜色区分其左上角所在行。颜色仅用于区分元组；每个元组拥有独立 LUT，元组之间不共享权重，也不使用棋盘对称展开。}
+\label{fig:tuples}
+\end{figure}
+
+\begin{table}[htbp]
+\centering
+\caption{标准 17 元组的编号与扁平单元索引（行优先 $p(r,c)=4r+c$，单元按地址顺序升序排列）}
+\label{tab:tuples}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\renewcommand{\arraystretch}{1.02}
+\begin{minipage}[t]{0.47\textwidth}
+\centering
+\begin{tabular}{@{}cll@{}}
+\toprule
+$i$ & 类型 & 单元（扁平索引） \\
+\midrule
+$0$ & $R_0$ & $(0,1,2,3)$ \\
+$1$ & $R_1$ & $(4,5,6,7)$ \\
+$2$ & $R_2$ & $(8,9,10,11)$ \\
+$3$ & $R_3$ & $(12,13,14,15)$ \\
+$4$ & $C_0$ & $(0,4,8,12)$ \\
+$5$ & $C_1$ & $(1,5,9,13)$ \\
+$6$ & $C_2$ & $(2,6,10,14)$ \\
+$7$ & $C_3$ & $(3,7,11,15)$ \\
+$8$ & $S_{0,0}$ & $(0,1,4,5)$ \\
+\bottomrule
+\end{tabular}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.47\textwidth}
+\centering
+\begin{tabular}{@{}cll@{}}
+\toprule
+$i$ & 类型 & 单元（扁平索引） \\
+\midrule
+$9$ & $S_{0,1}$ & $(1,2,5,6)$ \\
+$10$ & $S_{0,2}$ & $(2,3,6,7)$ \\
+$11$ & $S_{1,0}$ & $(4,5,8,9)$ \\
+$12$ & $S_{1,1}$ & $(5,6,9,10)$ \\
+$13$ & $S_{1,2}$ & $(6,7,10,11)$ \\
+$14$ & $S_{2,0}$ & $(8,9,12,13)$ \\
+$15$ & $S_{2,1}$ & $(9,10,13,14)$ \\
+$16$ & $S_{2,2}$ & $(10,11,14,15)$ \\
+\bottomrule
+\end{tabular}
+\end{minipage}
+\end{table}
+
+\subsection{权重更新推导：从 TD 更新到 LUT 增量}
+\label{sec:ntuple:update}
+
+论文第 IV-A 节指出：对 n 元组网络，形如 $V(s)\leftarrow V(s)+\alpha\bigl(V(s')-V(s)\bigr)$ 的值更新，蕴含对每个元组 $i=1,\dots,m$ 的 LUT 权重做如下修改：
+\begin{equation}
+\label{eq:lut-update-paper}
+  \Delta \LUT_i\bigl[\idx_i(v_i(s))\bigr]=\alpha\bigl(f(s')-f(s)\bigr).
+\end{equation}
+下面从半梯度 TD 更新严格推导这一公式，并推广到三种方法。
+
+设当前被更新的棋盘为 $x$（对 TD-state、Q-learning 是状态 $s$，对 TD-afterstate 是 afterstate $s'$），目标值为 $y$（由观测转移算出的自举目标，见下文），当前预测为 $f(x)=w^\top\phi(x)$。定义平方误差损失
+\[
+  \mathcal{L}(w)=\tfrac12\bigl(y-f(x)\bigr)^2.
+\]
+把目标 $y$ 视作常数（半梯度），有 $\nabla_w\mathcal{L}=-(y-f(x))\nabla_w f(x)=-(y-f(x))\phi(x)$，随机梯度下降步 $w\leftarrow w-\alpha\nabla_w\mathcal{L}$ 即
+\begin{equation}
+\label{eq:sgd}
+  w\leftarrow w+\alpha\bigl(y-f(x)\bigr)\phi(x).
+\end{equation}
+由式 \eqref{eq:linear}，$\phi(x)$ 恰好在 $m$ 个位置取 $1$（第 $i$ 个元组在地址 $\idx_i(v_i(x))$ 处），其余为 $0$。因此式 \eqref{eq:sgd} 的分量形式为
+\begin{equation}
+\label{eq:lut-update}
+  \boxed{\;\Delta\LUT_i\bigl[\idx_i(v_i(x))\bigr]=\alpha\bigl(y-f(x)\bigr),\qquad i=1,\dots,m\;}
+\end{equation}
+而所有未被 $x$ 命中的 LUT 表项保持不变。特别地，当 $x=s$、$y=f(s')$ 时，式 \eqref{eq:lut-update} 就是论文的权重更新规则 \eqref{eq:lut-update-paper}（论文的“gradient-like update”）；对 TD(0) 策略评估，取 $y=r+V(s'')$，则 $y-V(s)=r+V(s'')-V(s)=\delta$ 即 TD 误差，故 $\Delta\LUT_i=\alpha\delta$。式 \eqref{eq:lut-update} 是论文权重更新规则的精确来源：\textbf{每个元组在自己的命中地址上加上相同的 $\alpha(y-f(x))$，其余表项不动}。参考 Java 的 \texttt{NTuples.update(input, expectedValue, learningRate)} 正是这样实现的：先算 \texttt{error = expectedValue - value(input)}、\texttt{delta = error * learningRate}，再对每个元组执行 \texttt{LUT[address(board)] += delta}。
+
+\paragraph{有效学习率 $m\alpha$。}
+由式 \eqref{eq:lut-update}，一次更新后网络输出变为
+\[
+  f_{\mathrm{new}}(x)=f(x)+\sum_{i=1}^{m}\Delta\LUT_i\bigl[\idx_i(v_i(x))\bigr]
+  =f(x)+m\alpha\bigl(y-f(x)\bigr),
+\]
+即函数层面的有效学习率为 $m\alpha$：$f(x)$ 朝目标 $y$ 移动的比例是 $m\alpha$，而不是 $\alpha$。在 $m=17$、$\alpha=0.0025$ 时，$m\alpha=0.0425$。这不是笔误，而是“每个元组各加一份 $\alpha\delta$”的直接结果；也可理解为每个元组都把这次误差归因于自己的局部模式，17 个元组共同修正 $f(x)$。文献中 n 元组网络通常直接采用这种“每元组同加 $\alpha\delta$”的规则（等价于特征向量每块取 $1$ 而不除以 $m$）；若改为 $\alpha\delta/m$，则函数层面的步长才等于 $\alpha$。本复现严格遵循论文与参考 Java 的约定，学习率 $\alpha=0.0025$ 即此每元组权重学习率，因此 $m\alpha$ 的效应已包含在论文的超参数选择中。另一方面，式 \eqref{eq:sgd} 中目标 $y$ 可能依赖当前参数（如 $y=r+V(s'')$、$y=r+\max_{a'}V_{a'}(s'')$、$y=r_{\mathrm{next}}+V(s'_{\mathrm{next}})$），求梯度时将其视为常数，故该更新是\textbf{半梯度}而非真实梯度；它不保证在任意函数逼近下使某个全局目标单调下降，但线性 TD(0) 在 on-policy 采样与适当步长下具有收敛保证，而含 $\max$ 的 Q-learning 与离策略设定则可能出现不稳定（“deadly triad”，见第 \ref{sec:methods:compare} 节与 \cite{tsitsiklis1997}）。
+
+\paragraph{三种方法的具体更新。}
+将式 \eqref{eq:lut-update} 代入三种方法，得到统一的“更新点 $x$、目标 $y$”形式，如表 \ref{tab:updates} 所示。
+
+\begin{table}[htbp]
+\centering
+\caption{n 元组权重更新在三种方法中的具体形式（均对每个元组 $i$ 执行式 \eqref{eq:lut-update}）}
+\label{tab:updates}
+\small
+\setlength{\tabcolsep}{4pt}
+\renewcommand{\arraystretch}{1.28}
+\begin{tabularx}{\textwidth}{@{}L{1.7cm}L{2.3cm}L{3.2cm}Y@{}}
+\toprule
+方法 & 更新点 $x$ & 目标 $y$ & 更新公式与说明 \\
+\midrule
+Q-learning & 状态 $s$（仅更新被选动作 $a$ 的网络 $V_a$） &
+$y=r+\max_{a'\in\Aset(s'')}V_{a'}(s'')$；$s''$ 终止时 $y=r$ &
+$\Delta\LUT^a_i[\idx_i(v_i(s))]=\alpha\bigl(y-V_a(s)\bigr)$；四个网络互不共享权重 \\
+\addlinespace
+TD-state & 状态 $s$ &
+$y=r+V(s'')$；$s''$ 终止时 $y=r$ &
+$\Delta\LUT_i[\idx_i(v_i(s))]=\alpha\bigl(y-V(s)\bigr)$ \\
+\addlinespace
+TD-afterstate & afterstate $s'=T(s,a)$ &
+$y=0$（$s''$ 终止）；否则 $y=r_{\mathrm{next}}+V(s'_{\mathrm{next}})$，其中 $a_{\mathrm{next}}=\pi(s'')$、$s'_{\mathrm{next}}=T(s'',a_{\mathrm{next}})$、$r_{\mathrm{next}}=R(s'',a_{\mathrm{next}})$ &
+$\Delta\LUT_i[\idx_i(v_i(s'))]=\alpha\bigl(y-V(s')\bigr)$；注意更新的是 afterstate 的 LUT 地址，而非状态 $s$ 的地址 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+表 \ref{tab:updates} 中三种更新都只遍历 $17$ 个元组、每个元组改一个表项，因此单次权重更新恰为 $17$ 次加法与 $17$ 次查表，与状态空间大小无关；这正是 n 元组网络计算高效的原因。注意三者的更新点与目标均与算法 \ref{alg:q}--\ref{alg:tdafter} 完全对应：TD-afterstate 的更新地址来自 afterstate $s'$（而非 $s$），其目标来自随机落子后的 $s''$ 上贪心选择下一动作后的 afterstate $s'_{\mathrm{next}}$。
+
+\subsection{网络规模、内存与计算复杂度}
+\label{sec:ntuple:complexity}
+
+表 \ref{tab:complexity} 汇总三种方法一次动作评估与一次学习更新的查表/加法开销。基本事实：一次网络求值 $f(x)$ 需要 $m=17$ 次查表与 $16$ 次加法；一次权重更新需要 $17$ 次查表与 $17$ 次加法；每个网络的权重以 float64 存储约 $860{,}625\times8\text{ B}=6.57\text{ MiB}$，Q-learning 四个网络约 $26.26\text{ MiB}$。
+
+\begin{table}[htbp]
+\centering
+\caption{三种方法的计算复杂度对比（一次动作选择 + 一次学习更新；$m=17$，$e(s')\le15$）}
+\label{tab:complexity}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\renewcommand{\arraystretch}{1.2}
+\begin{tabularx}{\textwidth}{@{}L{1.7cm}L{3.5cm}L{3.4cm}L{3.4cm}Y@{}}
+\toprule
+方法 & 动作评估（每个候选动作） & 每步评估的总网络求值量 & 学习更新（每步） & 额外说明 \\
+\midrule
+Q-learning & 一次 $V_a(s)$：$17$ 次查表 & 4 个动作 $\times17$；目标需 4 个网络在 $s''$ 上各求值一次（$4\times17$） & 被选网络 $V_a$：$17$ 次查表 + $17$ 次加法 & 4 个独立网络；无需 afterstate 求值，仅需判断动作合法性 \\
+\addlinespace
+TD-state & 每个动作：$2e(s')\le30$ 个后继各求值一次，朴素最坏 $30\times17=510$ 次查表 & 4 个动作，朴素最坏 $4\times30\times17=2040$ 次查表 & 单个网络在 $s$：$17$ 次查表 + $17$ 次加法 & 需要 $P$ 与 $R$；实现利用期望的代数展开（附录 \ref{app:tdstate-expand}）把单动作期望降至约 $17+17\times4\times2=153$ 次查表（终止后继取 $V=0$） \\
+\addlinespace
+TD-afterstate & 每个动作：1 次 afterstate 计算 + $17$ 次查表 & 4 个动作 $\times(16+17)$；训练目标再需 4 次 afterstate 评估找 $a_{\mathrm{next}}$（约 $4\times(16+17)$） & 单个网络在 $s'$：$17$ 次查表 + $17$ 次加法 & 无需 $P$；只需确定性 $T,R$；每个候选动作仅一次查表 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+由表 \ref{tab:complexity} 可见：TD-afterstate 与 Q-learning 的单步求值次数同阶（都是常数个 $17$ 次查表），而 TD-state 因需枚举随机落子后继并求期望，单步开销显著更高（朴素实现最坏约 $30\times$ afterstate；即使采用代数优化，仍需对每个空单元计算权重差分）。这解释了论文表 II 中 TD-state 的 CPU 时间（$24334.7\text{ s}$）约为 TD-afterstate（$7967.5\text{ s}$）的 $3$ 倍；而 Q-learning 的 CPU 时间最短（$3136.8\text{ s}$），除单步开销较低外，还因为其学到的策略较弱、每局步数显著更少（平均总分约 $2.05\times10^4$，远低于 TD 方法的 $4.89\times10^4$ 与 $5.13\times10^4$），从而 500{,}000 局训练的总步数更少。本复现的实际 CPU 时间随 Python/Numba 实现与硬件变化，相对快慢趋势与论文一致，具体数值见 \path{outputs/reports/reproduce/reproduce.tex}。
+
+% =============================================================================
+\section{学习协议、超参数与评估方法}
+\label{sec:protocol}
+% =============================================================================
+
+本节给出与论文第 IV 节及本复现任务要求完全一致的实验协议，包括训练回合、超参数、评估指标、30 次独立重复的统计方法，以及“Best”列的处理方式。协议的全部可调参数集中在项目根目录的 \texttt{config.py} 中，便于复现与修改。
+
+\subsection{训练回合与在线更新}
+\label{sec:protocol:training}
+
+每种方法独立训练 $30$ 次（$30$ 个独立重复，使用不同随机种子）。每次重复的流程为：
+\begin{enumerate}[leftmargin=2.2em,itemsep=1pt,topsep=2pt]
+  \item 将值函数网络的权重全部初始化为 $0$（Q-learning 为四个网络全部清零）。
+  \item 进行 $N_{\mathrm{train}}=500{,}000$ 局训练对局。每局从初始分布 $\mu$ 采样初始状态 $s_0$（两次随机落子），然后按算法 \ref{alg:engine} 循环：贪心选择动作、执行动作得到 $(r,s',s'')$、按所选方法在线更新一次权重（算法 \ref{alg:q}、\ref{alg:tdstate} 或 \ref{alg:tdafter}）、累计得分、令 $s\gets s''$；直到 $s$ 终止。
+  \item 训练过程中不做任何批量回放、经验回放或目标网络；每次更新只使用当前一步的转移，学习率恒为 $\alpha=0.0025$，无学习率衰减，无折扣（$\gamma=1$），无显式探索（$\varepsilon=0$）。
+  \item 训练结束后得到最终网络；训练过程中每 $25{,}000$ 局（即每个学习曲线评估点）保存一次可恢复缓存（含权重、RNG 状态与评估历史，位于 \path{outputs/checkpoints/cache/}，命名形如 \path{td-afterstate_run00_latest.npz}，$500{,}000$ 局后另存 \path{..._final.npz}），训练入口支持从最新缓存精确续训。
+  \item 对最终网络在 $N_{\mathrm{eval}}=1{,}000$ 局全新的对局上做贪心评估（不更新权重），记录胜率与总分，并记录本次重复的训练耗时。
+\end{enumerate}
+算法 \ref{alg:protocol} 概括了 30 次重复的完整协议。需要强调：评估对局与训练对局使用不相交的随机数流与全新初始状态，评估阶段完全不学习。记第 $r$ 个 run 的训练种子为 $\mathrm{seed}_r$，它等于 \texttt{SEED\_BASE}+$r$（\texttt{SEED\_BASE}=20240614，$r=0,\dots,29$）；最终评估使用种子 $\mathrm{seed}_r+1{,}000{,}003$ 的独立流（$1{,}000$ 局），学习曲线评估使用 $\mathrm{seed}_r+1{,}000{,}004$ 起始的独立流（每点 $200$ 局，流跨评估点连续推进）。同一 run 编号在三种方法间共享训练种子与最终评估种子，使方法间最终评估使用公共随机数、降低抽样噪声；不同方法因策略不同会走出不同对局轨迹，故我们复现的是统计分布而非逐局轨迹。具体实现见 \path{src/training/trainer.py}（\texttt{TrainConfig}）与 \texttt{config.py} 的 \texttt{run\_seed}，细节见第 \ref{sec:impl:numeric} 节。
+
+\begin{algorithm}[htbp]
+\caption{本复现的训练与评估协议（每种方法 $30$ 次独立重复）}
+\label{alg:protocol}
+\begin{algorithmic}[1]
+\For{$r=1$ \textbf{to} $30$}
+  \State 初始化网络权重为 $0$；以种子 $\mathrm{seed}_r$ 初始化随机数流
+  \For{$\mathrm{episode}=1$ \textbf{to} $500{,}000$}
+    \State 按算法 \ref{alg:engine} 进行一局贪心对局，每步按所选方法在线更新
+  \EndFor
+  \State 用评估种子 $\mathrm{eval}_r$ 在 $1{,}000$ 局全新对局上贪心评估，记录胜率 $\hat w_r$ 与总分 $\hat s_r$
+  \State 记录本次重复的训练耗时 $t_r$（秒）
+\EndFor
+\State 对 $\{x_r\}_{r=1}^{30}$（$x\in\{\hat w,\hat s,t\}$）按式 \eqref{eq:ci} 计算均值与 95\% 置信区间半宽
+\end{algorithmic}
+\end{algorithm}
+
+\subsection{超参数与实验设置}
+\label{sec:protocol:hyper}
+
+表 \ref{tab:hyper} 列出全部超参数及其来源。其中学习率 \textbf{固定为 $\alpha=0.0025$}（三种方法相同），这是论文表 I 中 TD-state 与 TD-afterstate 的最优学习率，也是本复现任务明确指定的设置（“学习率取 $0.0025$ 的结果”）。由于学习率被统一固定，本复现不进行学习率扫描，结果表也不设“Best”列（详见第 \ref{sec:protocol:best} 节）。需要指出：对 Q-learning 而言，论文表 II 的“Best”结果采用的是 $\alpha=0.005$；因此我们的 Q-learning 结果应与论文表 I 中 $\alpha=0.0025$ 一行对照，而非直接与表 II 的 Best 列对照，比较时须注明这一差异。
+
+\begin{table}[htbp]
+\centering
+\caption{本复现的超参数与实验设置（对应论文第 IV 节；集中定义于 \texttt{config.py}）}
+\label{tab:hyper}
+\small
+\setlength{\tabcolsep}{4pt}
+\renewcommand{\arraystretch}{1.12}
+\begin{tabularx}{\textwidth}{@{}L{2.15cm}L{3.15cm}L{4.25cm}Y@{}}
+\toprule
+类别 & 参数 & 取值 & 说明 \\
+\midrule
+游戏规则 & 棋盘 / 动作 & $4\times4$ / $\mathrm{U},\mathrm{R},\mathrm{D},\mathrm{L}$ & 初始 2 个随机方块；$p_2=0.9$，$p_4=0.1$；$2048$ 获胜可继续 \\
+MDP & 折扣因子 $\gamma$ & $1$（无折扣） & 与论文式 (1)、(2) 一致；终止状态值 $0$ \\
+函数逼近 & 网络架构 & 标准 17 元组（4 行 + 4 列 + 9 方形） & 论文第 IV-A 节；不使用对称采样/大网络 \\
+函数逼近 & 每格取值数 $c$ / 元组长度 $n$ & $15$ / $4$ & 空 $=0$，$2^k\mapsto\min(k,14)$；$15^4=50{,}625$ \\
+函数逼近 & 每网络权重数 & $860{,}625$ & Q-learning 为 $4$ 个网络，共 $3{,}442{,}500$ \\
+函数逼近 & 权重初始化 & 全 $0$ & 与论文一致；无偏置项，无权重共享 \\
+学习算法 & 学习率 $\alpha$ & $0.0025$（三种方法固定） & 每元组权重学习率；函数层面有效步长 $17\alpha=0.0425$ \\
+学习算法 & 探索率 $\varepsilon$ & $0$（纯贪心） & 论文第 VI-C 节：不采用显式探索；并列取规范顺序首个 \\
+学习算法 & 更新时机 & 每步一次在线更新 & 训练与评估的唯一区别是是否学习 \\
+训练 & 每重复训练局数 $N_{\mathrm{train}}$ & $500{,}000$ & 三种方法相同；论文表 I/II 协议 \\
+训练 & 独立重复次数 $R$ & $30$ & 独立随机种子；统计平均与 95\% 置信区间 \\
+训练 & 随机种子 & 训练 \texttt{SEED\_BASE}+$r$；最终评估 $+1{,}000{,}003$；曲线评估流 $+1{,}000{,}004$ 起 & 同一 run 编号在三种方法间共享训练/最终评估种子（公共随机数）；评估与训练流不相交；\texttt{SEED\_BASE}=20240614 \\
+训练 & 断点缓存间隔 & 每 $25{,}000$ 局（每个评估点） & 缓存位于 \path{outputs/checkpoints/cache/}（如 \path{td-afterstate_run00_latest.npz} 与 \path{..._final.npz}），含权重、RNG 状态与评估历史，支持精确续训 \\
+评估 & 每重复评估局数 $N_{\mathrm{eval}}$ & $1{,}000$ & 贪心、不学习、全新对局 \\
+评估 & 胜利判定 / 指标 & 最大方块 $\ge2048$ / 胜率、总分、CPU 时间 & 胜率 $=$ 达到 $2048$ 的对局比例；总分为平均得分 \\
+评估 & 学习曲线诊断点 & 每 $25{,}000$ 局，$200$ 局评估（$500{,}000$ 局处用 $1{,}000$ 局最终评估） & 共 $20$ 个点（$25{,}000$--$475{,}000$ 为曲线点；$500{,}000$ 为最终评估并作曲线末点）；不参与最终表指标；见第 \ref{sec:protocol:curves} 节 \\
+评估 & CPU 时间 $t_r$ & 训练内核批次累计 \texttt{time.process\_time()} & 不含 JIT 预热、评估、检查点与 I/O；见第 \ref{sec:protocol:metrics} 节 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{评估指标}
+\label{sec:protocol:metrics}
+
+对方法 $M\in\{\text{Q-learning},\text{TD-state},\text{TD-afterstate}\}$ 的第 $r$ 次重复（$r=1,\dots,30$），训练结束后在 $1{,}000$ 局新对局上评估。记第 $k$ 局（$k=1,\dots,1000$）的终局最大方块为 $M_{r,k}$、总得分为 $S_{r,k}$，则定义
+\begin{align}
+  \text{胜率：}\quad & \hat w_r=\frac{1}{1000}\sum_{k=1}^{1000}\mathbf{1}\{M_{r,k}\ge2048\},\label{eq:winrate}\\
+  \text{总分：}\quad & \hat s_r=\frac{1}{1000}\sum_{k=1}^{1000}S_{r,k}.\label{eq:totalscore}
+\end{align}
+由注 \ref{rem:markov}(b)，$M_{r,k}\ge2048$ 等价于该局过程中曾出现 $2048$ 方块。总分为整局所有合并奖励之和式 \eqref{eq:score}，是论文中“total score”的对应量（非单步平均分）。此外记录第 $r$ 次重复的\textbf{CPU 时间} $t_r$：按论文定义，它衡量“学习代理所花费的 CPU 时间”。本复现由 \path{src/training/trainer.py} 在训练循环中以 \texttt{time.process\_time()} 累计所有训练内核批次的进程 CPU 时间，\textbf{不含} Numba JIT 预热（训练前先做 1 局 warmup）、学习曲线评估、最终 $1{,}000$ 局评估、检查点保存与日志 I/O；单位为秒。由于不同硬件与 Python/Numba 实现的速度不同，CPU 时间只在本机内部做方法间相对比较，并与论文的相对趋势（TD-state $\gg$ TD-afterstate $>$ Q-learning）对照，而不宜与论文的绝对秒数直接比较。
+
+\subsection{30 次独立重复与 95\% 置信区间}
+\label{sec:protocol:ci}
+
+对每种方法，$30$ 次独立重复得到样本 $x_1,\dots,x_{30}$（$x$ 可为胜率 $\hat w$、总分 $\hat s$ 或 CPU 时间 $t$）。报告其样本均值与 95\% 置信区间半宽：
+\begin{align}
+  \bar x&=\frac{1}{n}\sum_{r=1}^{n}x_r,\qquad n=30,\label{eq:mean}\\
+  s_x&=\sqrt{\frac{1}{n-1}\sum_{r=1}^{n}\bigl(x_r-\bar x\bigr)^2},\label{eq:std}\\
+  h_x&=t_{0.975,\,n-1}\cdot\frac{s_x}{\sqrt{n}}
+  =t_{0.975,\,29}\cdot\frac{s_x}{\sqrt{30}},\qquad t_{0.975,\,29}\approx2.0452.\label{eq:ci}
+\end{align}
+结果写成 $\bar x\pm h_x$，其中“$\pm$”后的数值是 95\% 置信区间的\textbf{半宽}（half-width），与论文表 I/II 的约定一致（论文注明“‘$\pm$’ precedes half of the width of the 95\% confidence interval”）。这里采用 $t$ 分布而非标准正态分位数，是因为总体标准差未知、仅由 $n=30$ 的样本估计；$t_{0.975,29}=2.0452$ 大于 $z_{0.975}=1.9600$，在小样本下给出更保守（更宽）的区间。$n=30$ 时自由度为 $29$，对应的 95\% 双侧临界值可由 $t$ 分布数值积分或查表得到，本复现用 $2.0452$。
+
+需要注意统计对象：式 \eqref{eq:ci} 刻画的是\textbf{训练随机性}导致的 $30$ 次重复之间的波动，而不是单次 $1{,}000$ 局评估内的二项抽样波动。每次重复用 $1{,}000$ 局评估来降低评估噪声（对胜率，单次评估的标准误最大约 $0.5/\sqrt{1000}\approx0.016$，但在 $30$ 次重复上平均后，重复间均值的不确定度由 $s_x/\sqrt{30}$ 刻画；$s_x$ 本身已包含训练随机性与评估噪声），因此按重复级别计算 $t$ 区间是恰当且与论文做法一致的；不应把 $1{,}000$ 局当作 $n=1{,}000$ 的独立重复来计算训练置信区间，也不应在 $30$ 次重复中挑选最好的一次作为结果报告（那会破坏置信区间的频率学含义）。我们报告全部 $30$ 次重复的均值与半宽，不做“挑最好种子”的操作；论文表 II 的“Best”指最佳学习率，而非 30 次重复中的最佳种子，二者不可混淆（见下节）。此外，为便于 Web UI 的自动模式与演示，\texttt{src/training/campaign.py} 会把每个方法 $30$ 次重复中最终胜率最高（并列时取总分更高者）的 run 的最终 checkpoint 复制为 \path{outputs/checkpoints/} 下的 \path{td-afterstate.npz} 等文件（\texttt{promote\_best}）；该择优仅用于推理与展示，\textbf{不参与}本复现报告中的统计结果——所有报告指标仍是全部 $30$ 次重复的均值与半宽（本文表 \ref{tab:paper-ref} 仅列论文参考值），而非最佳 run 的成绩。
+
+\subsection{与论文表格的对应及为何没有“Best”列}
+\label{sec:protocol:best}
+
+论文表 I 在五种学习率 $\alpha\in\{0.001,0.0025,0.005,0.0075,0.01\}$ 下分别报告三种方法训练 $500{,}000$ 局后的平均胜率与平均总分（$\pm$ 95\% 置信区间半宽）；论文表 II 则对每种方法取其\textbf{最佳学习率}下的结果，列为“Best winning rate / Best total score / CPU time [s]”。因此表 II 的“Best”是\textbf{对学习率超参数的选择}（从表 I 的五行中为每种方法挑出表现最好的一行），而不是在 $30$ 次随机重复中挑选最好一次：
+\begin{itemize}[leftmargin=2.2em,itemsep=1pt,topsep=2pt]
+  \item TD-state 与 TD-afterstate 的最佳学习率均为 $\alpha=0.0025$，因此表 II 中这两种方法的结果与表 I 的 $\alpha=0.0025$ 行完全一致；
+  \item Q-learning 的最佳学习率为 $\alpha=0.005$（胜率 $0.4980\pm0.0078$、总分 $20504.66\pm163.48$），而其在 $\alpha=0.0025$ 下的表 I 结果为胜率 $0.4796\pm0.0058$、总分 $20453.40\pm122.38$。
+\end{itemize}
+本复现的任务要求“直接使用论文最好的超参数”并明确“学习率取 $0.0025$ 的结果”，同时结果表只保留“Algorithm / Winning rate / Total score / CPU time [s]”四列而\textbf{不设“Best”列}。原因与处理方式如下：
+\begin{enumerate}[leftmargin=2.2em,itemsep=1pt,topsep=2pt]
+  \item \textbf{学习率固定，无“最优超参数”可选}：三种方法一律取 $\alpha=0.0025$，不进行学习率扫描，因此不存在“从多个学习率中选最好”的“Best”语义；若仍列“Best”会造成“我们为每种方法单独调过学习率”的误解。结果表的每一行就是该方法在 $\alpha=0.0025$ 下 $30$ 次重复的均值 $\pm$ 95\% CI 半宽。
+  \item \textbf{$\alpha=0.0025$ 与论文最佳设置的对应关系}：对 TD-state 与 TD-afterstate，$\alpha=0.0025$ 正是论文表 II 所采用的最佳学习率，故本复现结果与论文表 II 直接可比；对 Q-learning，论文表 II 的 Best 使用的是 $\alpha=0.005$，而本复现按要求使用 $\alpha=0.0025$，因此我们的 Q-learning 行应与论文表 I 中 $\alpha=0.0025$ 的一行做同学习率对照。两者差异很小（胜率约 $0.48$ 对 $0.50$，总分约 $2.045\times10^4$ 对 $2.050\times10^4$），不影响“Q-learning 显著弱于 TD-state 与 TD-afterstate”的定性结论。
+  \item \textbf{透明比较}：报告在讨论 Q-learning 时会同时给出论文表 I（$\alpha=0.0025$）与表 II（Best，$\alpha=0.005$）两组参考值，并注明差异来源；对三种方法均报告 $30$ 次重复的均值与置信区间，不做任何择优。
+\end{enumerate}
+表 \ref{tab:paper-ref} 汇总了论文表 I（$\alpha=0.0025$）与表 II（Best）的参考数值；本复现三种方法均取 $\alpha=0.0025$，供报告对照使用。其中 Q-learning 的 Best 对应最佳学习率 $\alpha=0.005$，而 TD-state 与 TD-afterstate 的 Best 即表 I 的 $\alpha=0.0025$ 行。
+
+\begin{table}[htbp]
+\centering
+\caption{论文参考结果（数据取自论文 \cite{szubert2014} 表 I、表 II；“$\pm$”后为 95\% 置信区间半宽；本复现三种方法均取 $\alpha=0.0025$）}
+\label{tab:paper-ref}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\renewcommand{\arraystretch}{1.2}
+\begin{tabular}{@{}L{2.0cm}L{2.3cm}L{2.3cm}L{3.1cm}L{3.1cm}L{1.4cm}@{}}
+\toprule
+方法 & 表 I 胜率（$\alpha=0.0025$） & 表 I 总分（$\alpha=0.0025$） & 表 II Best 胜率（最佳 $\alpha$） & 表 II Best 总分（最佳 $\alpha$） & 表 II CPU [s] \\
+\midrule
+Q-learning & $0.4796\pm0.0058$ & $20453.40\pm122.38$ & $0.4980\pm0.0078$（$0.005$） & $20504.66\pm163.48$（$0.005$） & $3136.8$ \\
+TD-state & $0.8672\pm0.0122$ & $48929.66\pm702.47$ & $0.8672\pm0.0122$（$0.0025$） & $48929.66\pm702.47$（$0.0025$） & $24334.7$ \\
+TD-afterstate & $0.9062\pm0.0051$ & $51320.93\pm358.42$ & $0.9062\pm0.0051$（$0.0025$） & $51320.93\pm358.42$（$0.0025$） & $7967.5$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{学习曲线的评估协议}
+\label{sec:protocol:curves}
+
+除训练结束后的 $1{,}000$ 局最终评估外，为绘制“胜率 / 总分随训练局数变化”的学习曲线，本复现按 \texttt{config.py} 在训练过程中进行诊断性评估：每训练 $25{,}000$ 局（从 $25{,}000$ 到 $475{,}000$，步长 $25{,}000$）用当前网络在 $200$ 局全新对局上贪心评估一次；训练到 $500{,}000$ 局时执行 $1{,}000$ 局最终评估，并把该最终评估作为学习曲线的末点。因此学习曲线共 $20$ 个评估点（$25{,}000$ 至 $500{,}000$，间隔 $25{,}000$）：前 $19$ 个点为 $200$ 局诊断评估（使用独立随机流，种子为 $\mathrm{seed}_r+1{,}000{,}004$ 并跨评估点连续推进），末点为 $1{,}000$ 局最终评估（种子 $\mathrm{seed}_r+1{,}000{,}003$）。诊断评估的对局数少、噪声大于最终评估，且\textbf{不参与}报告中的最终指标；其作用是展示学习趋势，与论文图 9 的三条学习率曲线及图 11 的学习过程分析相对应。每个 run 的逐点评估写入 \path{outputs/logs/training/} 下的 CSV/JSON 日志；\path{scripts/reproduce.sh} 聚合得到 \path{summary.json} 与 \path{learning_curves.csv}；\path{scripts/plot_results.sh} 据 $30$ 次重复的均值（及可选误差带）绘制学习曲线，具体图件见报告与 \texttt{README.md}。
+
+% =============================================================================
+\section{实现映射与复现一致性}
+\label{sec:impl}
+% =============================================================================
+
+本节简要说明上述数学模型如何落到项目代码中，以及本复现与参考 Java 实现的对应关系和差异。核心数学建模已在第 \ref{sec:mdp}--\ref{sec:protocol} 节完成，本节只给出映射与工程一致性说明。
+
+\subsection{代码结构与数学对象}
+\label{sec:impl:mapping}
+
+项目按“游戏本体隔离、核心 RL 包、薄编排层、一行命令入口”的结构组织（见 \texttt{README.md} 与 \texttt{agent-prompts/temp/DEV\_SPEC.md}）。表 \ref{tab:code-map} 给出数学对象与代码组件的对应关系；实际文件名与类名以仓库最终代码为准。
+
+\begin{table}[htbp]
+\centering
+\caption{数学模型对象与代码实现的对应关系（实际文件以仓库为准）}
+\label{tab:code-map}
+\footnotesize
+\setlength{\tabcolsep}{3.5pt}
+\renewcommand{\arraystretch}{1.12}
+\begin{tabularx}{\textwidth}{@{}L{2.85cm}L{4.8cm}Y@{}}
+\toprule
+数学对象 / 协议 & 代码组件 & 说明 \\
+\midrule
+游戏规则、状态、$T,R$、随机落子、终止判定与环境适配 &
+\path{GAME/game2048.py}（\texttt{Action}、\texttt{Board}、\texttt{Game2048}）；\path{src/envs/game2048_env.py}（\texttt{Game2048Env}、\texttt{StepOutcome}） &
+游戏本体纯 Python、不依赖 \texttt{src/}；\texttt{Board.afterstate} 实现 $T,R$，\texttt{possible\_next\_states} 给出 $2e(s')$ 个后继及概率；\texttt{Game2048Env} 惰性导入 \texttt{GAME.game2048}，只读视图 \texttt{from\_board} 供 UI 策略选择；独立游戏与 Web UI 见 \path{GAME/server.py}、\path{GAME/run.py}、\path{GAME/static/} \\
+17 元组布局、编码、地址、$f(s)$、LUT 权重与更新；Q-learning 四网络 &
+\path{src/models/ntuple.py}（\texttt{TupleLayout}、\texttt{NTupleNetwork}）；\path{src/models/q_functions.py}（\texttt{QValueFunctions}）；\path{src/models/serialization.py} &
+\texttt{config.TUPLE\_CELLS} 定义 17 个元组；权重形状 $(17,50625)$ 与 $(4,17,50625)$；\texttt{evaluate} 计算 $f$，\texttt{value\_and\_update} 按式 \eqref{eq:lut-update} 对每个命中表项加 $\alpha(y-f(x))$，Q-learning 仅更新被选动作网络；\texttt{npz} 检查点含元数据 \\
+三种动作评估 $\Eval(s,a)$ 与贪心策略 &
+\path{src/agents/ntuple_agent.py}（\texttt{NtupleAgent}，\texttt{mode} 取 \texttt{afterstate}/\texttt{state}/\texttt{q}） &
+按论文图 4--6 实现三种 $\Eval$；动作按规范顺序 $\mathrm{U},\mathrm{R},\mathrm{D},\mathrm{L}$ 以严格大于取首个最大；评估与 UI 策略复用同一实现 \\
+三种参考 TD 学习器 &
+\path{src/agents/td.py}（\texttt{QLearner}、\texttt{TDStateLearner}、\texttt{TDAfterstateLearner}，继承 \texttt{TDLearner}） &
+逐公式实现单步更新 \texttt{learn\_transition} 与在线对局 \texttt{play\_episode}；作为纯 Python 参考后端与单元测试的语义锚点 \\
+Numba 加速内核与训练/评估/统计 &
+\path{src/training/kernels.py}、\path{src/training/tables.py}、\path{src/training/trainer.py}（\texttt{FastTrainer}）、\path{src/training/campaign.py}、\path{src/training/reference_trainer.py}、\path{src/utils/evaluation.py}、\path{src/utils/metrics.py} &
+$4\times4$ 棋盘压缩为 \texttt{uint64}（16 个 4-bit 指数）；SplitMix64 随机流；批量对局内核（TD-state 终止后继取 $V=0$，附录 \ref{app:tdstate-expand}）；\texttt{FastTrainer} 负责训练/曲线评估/最终评估/缓存/CPU 计时；\texttt{campaign.py} 汇总 30 次重复的均值与 95\% CI 半宽（$t_{0.975,29}=2.0452$）、学习曲线并 promote \\
+入口、脚本、配置与 UI 接入 &
+\path{main/train.py}、\path{main/reproduce.py}、\path{main/evaluate.py}、\path{main/play.py}、\path{main/test.py}；\texttt{scripts/}（\path{reproduce.sh}、\path{train.sh}、\path{evaluate.sh}、\path{plot_results.sh}、\path{test.sh}、\path{play.sh}）；\path{src/serving/policy_provider.py}（\texttt{RLModelProvider}）；\path{config.py} &
+\path{scripts/reproduce.sh} 一键完成 30 runs $\times$ 3 算法并行训练（断点续训）、汇总与 promote；\path{main/play.py} 通过 \texttt{RLModelProvider} 把模型注入 \texttt{GAME} 服务器；\path{config.py} 是超参数、17 元组布局、种子与路径的单一来源；\path{README.md} 给出命令与参数修改方式 \\
+测试、日志、图件与报告 &
+\texttt{tests/}（\path{test_agents.py}、\path{test_env.py}、\path{test_models.py}、\path{test_training.py}、\path{reference_slow.py}、\path{tests/report/}）、\path{GAME/tests/}、\path{outputs/} &
+内核与慢速参考实现 \path{reference_slow.py} 的整局/权重精确对照、与 \texttt{GAME} 规则及 \texttt{NtupleAgent} 动作选择对照、训练器端到端测试；日志位于 \path{outputs/logs/training/}（逐 run CSV/JSON、\path{summary.json}、\path{learning_curves.csv}）；图件与报告位于 \path{outputs/figures/}、\path{outputs/reports/reproduce/reproduce.tex} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{与参考 Java 实现的对应与差异}
+\label{sec:impl:java}
+
+参考 Java 工程（\texttt{2048-master/}）是论文作者提供的原始实现，本复现仅将其作为只读参考。表 \ref{tab:java-map} 列出核心对应关系与差异。
+
+\begin{table}[htbp]
+\centering
+\caption{参考 Java 实现与本复现的对应关系及主要差异}
+\label{tab:java-map}
+\footnotesize
+\setlength{\tabcolsep}{3.5pt}
+\renewcommand{\arraystretch}{1.15}
+\begin{tabularx}{\textwidth}{@{}L{2.5cm}L{5.4cm}Y@{}}
+\toprule
+主题 & 参考 Java 实现 & 本复现实现与说明 \\
+\midrule
+棋盘与规则 & \path{State2048.java}：指数棋盘、\texttt{moveUp} 与旋转、\texttt{getPossibleMoves}、\texttt{isTerminal}、\texttt{addRandomTile}、\texttt{getPossibleNextStates} & \path{GAME/game2048.py} 按同一规则用纯 Python 实现；\texttt{p4=0.1}、初始 2 个方块、合并奖励为新方块值、胜利可继续、无合法动作终止，均与论文/Java 一致；格式与接口按当前项目要求重新设计（OOP、隔离于 \texttt{GAME/}） \\
+两步转移 & \path{Game2048.java}：\texttt{computeTransition}（afterstate + reward）、\texttt{getNextState}（加随机方块） & \texttt{Board.afterstate} 与 \texttt{Game2048.move}、\path{Game2048Env.afterstate/possible_next_states/step} 对应；转移概率由式 \eqref{eq:tile} 给出 \\
+TD-afterstate & \path{TDLGame2048.java}：\texttt{playByAfterstates}、\texttt{TDAfterstateLearn}；\texttt{NTuples.update} 执行 $\Delta\LUT_i=\alpha(y-f(x))$ & 按论文图 6 与 Java 语义实现：$s''$ 终止时目标为 $0$；非终止时以 $s''$ 上贪心 afterstate 的 $r_{\mathrm{next}}+V(s'_{\mathrm{next}})$ 为目标；更新 afterstate 地址；算法 \ref{alg:tdafter} 与式 \eqref{eq:tdafter-learn} \\
+Q-learning & 参考 Java 中\textbf{未包含}：\path{TDLGame2048.java} 仅实现 TD-afterstate；论文图 4 给出伪代码 & 按论文图 4 与式 \eqref{eq:qlearning} 实现：四个动作网络 $V_a$，目标 $r+\max_{a'}V_{a'}(s'')$，终止时目标 $r$，仅更新被选动作网络；算法 \ref{alg:q} \\
+TD-state & 参考 Java 中\textbf{未包含}；论文图 5 给出伪代码 & 按论文图 5 与式 \eqref{eq:tdstate-eval}--\eqref{eq:tdstate-learn} 实现：$P$ 求期望选动作（终止后继 $V=0$），TD(0) 更新 $V(s)$；算法 \ref{alg:tdstate} \\
+n 元组结构 & \path{NTuple.java}（地址大端、LUT）、\path{NTuples.java}（求值与更新）、\path{NTuplesAllStraightFactory}、\path{NTuplesAllRectanglesFactory}（生成 4 行/列与 9 个 $2\times2$ 元组，合计 17 个）、\path{DefaultNTupleEvaluator} & 元组集合与每个元组的单元完全相同；地址采用相同的大端式 \eqref{eq:index-impl}；元组编号顺序改为“行、列、方形”（Java 按位置字典序排序），仅影响检查点中权重块排列，不改变网络函数 \\
+配置与实验协议 & \path{CIG2048ExperimentTDL.java}：演示脚本，探索率 $0.001$、学习率 $0.01$、$100{,}000$ 局 & 按论文正式协议：$\varepsilon=0$、$\alpha=0.0025$、$500{,}000$ 局、$30$ 次重复、$1{,}000$ 局评估、标准 17 元组网络；不复制 Java 的演示配置 \\
+维度与编码 & \path{State2048.java} 用指数 $0..15$（\texttt{REWARDS} 长度 18），n 元组取 \texttt{numValues=15} & 原始棋盘指数可到 $17$；网络编码 $c=15$ 并截断到 $14$，与 Java 的 15 值 LUT 一致；奖励与目标不截断 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+需要特别强调：参考 Java 实现只提供了 TD-afterstate 的学习代码，而论文的三种方法中 Q-learning 与 TD-state 仅有伪代码（图 4、图 5）。本复现严格按论文伪代码与公式实现这两种方法，并通过第 \ref{sec:impl:numeric} 节的等价性测试与逐公式核对保证语义正确；因此“参考 Java 没有对应类”并不代表模型缺失，而是原始发布代码的范围所限。
+
+\subsection{数值实现、加速与一致性验证}
+\label{sec:impl:numeric}
+
+\paragraph{位压缩与 Numba 内核。}
+为在可接受时间内完成 $3\times30\times500{,}000=4.5\times10^7$ 局训练，本复现的核心对局与在线更新由 Numba \texttt{@njit(cache=True)} 内核实现（\path{src/training/kernels.py}）：$4\times4$ 棋盘的 $16$ 个指数每个占 $4$ bit，压缩为一个 \texttt{uint64}；行、列移动与合并预计算为查找表（\path{src/training/tables.py}）；随机落子与随机方块类型由 SplitMix64 流生成（在空单元中按行优先等概率选取，并以 $p_4=0.1$ 放 $4$）；训练以 $5{,}000$ 局为一批（\texttt{TRAIN\_CHUNK\_GAMES}）调用内核，便于中断与续训。内核在语义上严格对应算法 \ref{alg:q}--\ref{alg:tdafter}：例如 TD-state 内核利用附录 \ref{app:tdstate-expand} 的代数展开，直接由 afterstate 的基权重与空单元差分计算 $\sum_{s''}P(s'')V(s'')$，并对 $e(s')=1$ 时的终止后继显式取 $V=0$；Q-learning 内核缓存当前状态的四个动作值，并在更新被选动作网络后按增量同步缓存；TD-afterstate 内核在当前 afterstate 上计算目标，并以“下一 afterstate 贪心评估”为自举。
+
+\paragraph{双实现与正确性验证。}
+本复现保留两套实现：Numba 快速内核（\path{src/training/kernels.py}，正式实验使用）与纯 Python 参考实现（\path{src/agents/td.py}、\path{src/models/}、\path{src/envs/}，语义锚点）；\path{tests/reference_slow.py} 是逐行直译论文算法的慢速参考实现，使用相同的 SplitMix64 流与相同的贪心 tie-break。\path{tests/test_training.py} 验证：(i) 行/列移动、奖励与终局判定与 \path{GAME/game2048.py} 在随机棋盘上逐动作一致；(ii) Numba 内核与慢速参考实现在随机初始权重下整局训练的每一步走法、得分、最大方块与最终 $860{,}625$ 维权重完全一致（浮点误差 $<10^{-11}$），并含 TD-state 终止后继取 $V=0$ 的专项回归；(iii) 快速内核与 \texttt{NTupleNetwork}/\texttt{QValueFunctions}/\texttt{NtupleAgent} 的网络值与贪心动作一致；(iv) 训练器端到端（日志、\texttt{npz}、断点续训、promote）与 UI 模型注入。\path{tests/test_agents.py} 覆盖三种 $\Eval$ 模式（含 TD-state 终止后继 $V=0$）、贪心并列规则与三个参考学习器的单步更新/权重增量；\path{tests/test_models.py}、\path{tests/test_env.py} 与 \path{GAME/tests/} 另覆盖 n 元组地址/更新、环境适配与游戏规则。需要说明：Numba 后端与高层纯 Python 后端（\path{src/agents/} 经 \path{src/utils/evaluation.py}）的随机数实现不同，跨后端的整局对局与评估流只在统计意义上等价（慢速参考 \path{reference_slow.py} 与内核共享 SplitMix64 流，用于逐位对照；正式实验统一使用 Numba 后端），因此不声称跨后端的评估种子逐局相同。
+
+\paragraph{随机性、种子与可复现性。}
+每次独立重复使用 \texttt{config.py} 生成的训练种子：第 $r$ 个 run 的训练种子为 $\mathrm{seed}_r=\texttt{SEED\_BASE}+r$（\texttt{SEED\_BASE}=20240614）；最终评估使用种子 $\mathrm{seed}_r+1{,}000{,}003$ 的独立流（$1{,}000$ 局）；学习曲线评估使用 $\mathrm{seed}_r+1{,}000{,}004$ 起始的独立流（每点 $200$ 局，跨评估点连续推进）。同一 run 编号在三种方法间共享训练种子与最终评估种子，使方法间最终评估使用公共随机数、降低比较噪声；由于不同方法产生不同对局轨迹与不同步数，同一随机流在三种方法下会走出不同对局，这是预期行为——我们复现的是统计分布（均值与置信区间），而非与论文逐局对应的轨迹（论文未公布随机种子与逐局数据）。训练内核使用 SplitMix64 伪随机数发生器（状态保存在 \texttt{uint64} 中并经检查点保存，支持精确续训），\texttt{GAME} 引擎使用 Python \texttt{random.Random}；两者的抽样分布均严格对应式 \eqref{eq:tile} 与式 \eqref{eq:initial}。给定种子与配置，同一后端下的训练与评估结果可完全复现。
+
+\paragraph{并列动作与顺序。}
+贪心选择在并列时取规范顺序 $\mathrm{U}(0),\mathrm{R}(1),\mathrm{D}(2),\mathrm{L}(3)$ 中靠前的动作（内核中按 $a=0,1,2,3$ 遍历并以严格大于更新最优值，等价于“首个最大值”）。这与参考 Java 的严格大于比较一致，只是动作枚举顺序规范化为 $\mathrm{U},\mathrm{R},\mathrm{D},\mathrm{L}$。零初始化下，这一细节决定最初几步的行为：Q-learning 四个动作值均为 $0$，故初始偏向首个合法动作；TD-state 与 TD-afterstate 的初始评估值为 $r$，故初始偏向即时奖励最大的动作。随着训练进行，权重非零，并列极少出现。
+
+\paragraph{数值精度与稳定性。}
+LUT 权重以 float64 存储与更新；$\alpha=0.0025$、$m\alpha=0.0425$；TD 目标为整数奖励加 $17$ 个权重之和，量级在 $10^0$--$10^5$ 之间，无溢出或下溢风险；实现中每次更新只改 $17$ 个表项，未命中表项保持原值（与论文一致），这保证了未访问模式保持 $0$、已访问模式累积更新。Q-learning 的四个网络权重总数为 $3{,}442{,}500$，内存约 $26.26\text{ MiB}$（float64）；单网络约 $6.57\text{ MiB}$。检查点以压缩 \texttt{.npz} 保存权重数组及元数据（算法、$\alpha$、训练局数、种子、元组布局、$c$、RNG 状态与评估历史等）：每个 run 的缓存位于 \path{outputs/checkpoints/cache/}（如 \path{td-afterstate_run00_latest.npz} 与 \path{..._final.npz}），可用于精确续训；每个方法经 promote 的最终模型为 \path{outputs/checkpoints/td-afterstate.npz} 形式，供评估与 Web UI 加载。
+
+\subsection{关联文档}
+\label{sec:impl:docs}
+
+\begin{itemize}[leftmargin=2.2em,itemsep=1pt,topsep=2pt]
+  \item \textbf{复现报告}：\path{outputs/reports/reproduce/reproduce.tex} 与编译产物 \path{reproduce.pdf}——展示两项核心结果：(1) 对应论文表 II 的“算法—胜率—总分—CPU 时间”表格（$\alpha=0.0025$，$30$ 次重复均值 $\pm$ 95\% CI 半宽，无 Best 列）；(2) Q-learning、TD-state、TD-afterstate 的胜率与总分随训练局数（$\times1000$）变化的两幅学习曲线图。报告还给出与论文表 I/II 的对比与讨论；表格与图件由 \path{tests/report/table_results.py}、\path{tests/report/plot_results.py} 基于 \path{outputs/logs/training/summary.json} 与 \path{learning_curves.csv} 生成。
+  \item \textbf{README}：项目根目录 \path{README.md}——给出环境准备、一行命令速查（训练/复现/评估/绘图/测试/UI）、逐步复现流程、参数设置与修改位置，以及本机 Tectonic 编译命令。
+  \item \textbf{本文}：\path{docs/reproduce/doc.tex} 与其编译产物 \path{docs/reproduce/doc.pdf}——完整的数学模型与实现映射（即本文）；复现报告可从报告目录用同一 Tectonic 命令编译。
+  \item \textbf{代码与数据}：\path{GAME/}（隔离的 2048 游戏与 Web UI）、\path{src/}（核心 RL 包：\path{envs/}、\path{models/}、\path{agents/}、\path{training/}、\path{utils/}、\path{serving/}）、\path{main/}（编排入口）、\path{scripts/}（一行命令脚本）、\path{outputs/checkpoints/}（promote 模型与 \path{cache/} 缓存）、\path{outputs/logs/training/}（逐 run CSV/JSON、\path{summary.json}、\path{learning_curves.csv}）、\path{outputs/figures/}（学习曲线与 UI 截图）、\path{outputs/reports/reproduce/}（报告）、\path{tests/} 与 \path{GAME/tests/}（单元测试、内核与参考实现对照、报告绘图脚本）。
+\end{itemize}
+
+% =============================================================================
+\section{结论与讨论}
+\label{sec:conclusion}
+% =============================================================================
+
+本文给出了 2048 游戏三种时序差分学习复现的完整数学模型。核心结论与建模要点如下：
+\begin{enumerate}[leftmargin=2.2em,itemsep=1pt,topsep=2pt]
+  \item \textbf{两步转移与 afterstate}：2048 的一次完整转移可分解为“玩家动作决定确定性 afterstate $s'=T(s,a)$ 与奖励 $r=R(s,a)$”和“随机落子按 $P_{\mathrm{tile}}(s''\mid s')$ 产生下一状态 $s''$”两步。afterstate 至少有一个空单元（引理 \ref{lem:empty}），因此随机落子总是有定义、后继数至多 $30$，且转移概率可因子分解为式 \eqref{eq:transition}。
+  \item \textbf{三种值函数学习}：Q-learning 以四个网络 $V_a$ 学习 $Q^*$，目标含 $\max$、离策略；TD-state 以单网络学习 $V^\pi$，动作评估需对全部随机后继按 $P$ 求期望（需模型），学习用采样转移做 TD(0)；TD-afterstate 以单网络学习 afterstate 值 $V^\pi_{\mathrm{after}}$，用 $r+V(s')$ 评估动作、用下一贪心 afterstate 的 $r_{\mathrm{next}}+V(s'_{\mathrm{next}})$ 自举，不需要转移概率。命题 \ref{prop:relation} 说明 TD-state 与 TD-afterstate 在精确值下等价，差别在于期望放在决策时计算还是放进值函数中学习。
+  \item \textbf{n 元组网络与权重更新}：标准 17 元组网络（4 水平 + 4 垂直 + 9 个 $2\times2$ 方形）每个元组 $15^4=50{,}625$ 个权重、共 $860{,}625$ 个权重；线性特征表示 $f(s)=w^\top\phi(s)$ 下，半梯度 TD 更新恰为 $\Delta\LUT_i[\idx_i(v_i(x))]=\alpha(y-f(x))$，只更新每个元组的命中表项；函数层面有效学习率为 $m\alpha=17\alpha=0.0425$（$\alpha=0.0025$）。这一“每元组加 $\alpha\delta$”的约定与论文及参考 Java 一致。
+  \item \textbf{协议与统计}：固定 $\alpha=0.0025$、无显式探索，每方法 $500{,}000$ 局训练、$30$ 次独立重复、$1{,}000$ 局新对局评估；报告均值 $\pm$ $t_{0.975,29}s/\sqrt{30}$ 的 95\% 置信区间半宽；由于学习率不再扫描、统一固定，结果表不设“Best”列，并与论文表 I（$\alpha=0.0025$）及表 II（Best）的关系做了明确说明。
+\end{enumerate}
+
+\paragraph{讨论与局限。}
+(a) \textbf{无折扣与有限回合}：本文按论文式 (1)、(2) 采用 $\gamma=1$ 的无折扣回合式设定，终止状态值为 $0$；这对 2048 是自洽的（目标为整局总分），但对理论收敛性讨论需注意无折扣设定要求对局几乎必然终止且期望回报有限。(b) \textbf{无显式探索}：$\varepsilon=0$ 与零初始化使行为完全贪心，依赖随机落子提供状态多样性；这符合论文第 VI-C 节的结论，但也意味着 Q-learning 等方法的“离策略”优势未通过探索发挥，且不能保证访问所有状态--动作对；在函数逼近下 Q-learning 无一般收敛保证（deadly triad；见 \cite{tsitsiklis1997,mnih2015}）。(c) \textbf{线性逼近的局限}：n 元组网络是线性函数逼近（每状态仅激活 17 个特征），其泛化来自局部模式的权重共享，但无法表示特征之间的非线性交互；论文第 V 节通过更大的 $2\times3$ 矩形元组与对称采样把权重数扩大约 $26$ 倍、胜率提升至 $97\%$ 以上，本复现按任务要求不实现该扩展，只复现第 IV 节的标准 17 元组设置。(d) \textbf{截断与规模}：$c=15$ 的截断对极少数含 $32768$ 以上方块的棋局会丢失信息，但标准网络在 50 万局训练下基本只到 $16384$ 量级；截断不影响奖励与得分。(e) \textbf{CPU 时间与硬件}：论文的 CPU 时间依赖其 Java 实现与硬件，本复现的绝对时间依赖 Python/Numba 实现与运行机器；CPU 时间只作本机方法间相对比较与相对趋势对照，不宜与论文绝对秒数直接对齐。(f) \textbf{统计口径}：报告的 $\pm$ 为 $30$ 次独立重复均值的 95\% CI 半宽（$t$ 分布），不是单局或 $1{,}000$ 局评估内的二项置信区间，也不代表对“最佳种子”的择优。上述建模选择与局限均不影响三项核心数学结论：两步转移分解、afterstate 值的 TD(0) 学习、以及 n 元组 LUT 的稀疏半梯度更新。
+
+本复现的实际数值结果（胜率、总分、CPU 时间、学习曲线及与论文表 I/II 的对比）见 \path{outputs/reports/reproduce/reproduce.tex}，复现步骤与参数修改见 \texttt{README.md}。
+
+% =============================================================================
+% 参考文献
+% =============================================================================
+\begin{thebibliography}{99}
+\setlength{\itemsep}{1pt}
+
+\bibitem{szubert2014}
+M. Szubert and W. Ja\'skowski, “Temporal Difference Learning of N-Tuple Networks for the Game 2048,” in \emph{Proceedings of the 2014 IEEE Conference on Computational Intelligence and Games (CIG 2014)}, Dortmund, Germany, 2014, pp. 1--8.
+
+\bibitem{sutton1988}
+R. S. Sutton, “Learning to Predict by the Methods of Temporal Differences,” \emph{Machine Learning}, vol. 3, no. 1, pp. 9--44, 1988.
+
+\bibitem{sutton2018}
+R. S. Sutton and A. G. Barto, \emph{Reinforcement Learning: An Introduction}, 2nd ed. Cambridge, MA, USA: MIT Press, 2018. (1st ed., 1998; cited as [5] in the original paper.)
+
+\bibitem{watkins1992}
+C. J. C. H. Watkins and P. Dayan, “Q-Learning,” \emph{Machine Learning}, vol. 8, no. 3--4, pp. 279--292, 1992.
+
+\bibitem{puterman1994}
+M. L. Puterman, \emph{Markov Decision Processes: Discrete Stochastic Dynamic Programming}. New York, NY, USA: John Wiley \& Sons, 1994.
+
+\bibitem{lucas2007}
+S. M. Lucas, “Learning to Play Othello with N-tuple Systems,” \emph{Australian Journal of Intelligent Information Processing Systems}, vol. 9, no. 4, pp. 1--20, 2007.
+
+\bibitem{jaskowski2014}
+W. Ja\'skowski, “Systematic n-tuple Networks for Position Evaluation: Exceeding 90\% in the Othello League,” arXiv:1406.1509, 2014.
+
+\bibitem{szubert2013}
+M. G. Szubert, W. Ja\'skowski, and K. Krawiec, “On Scalability, Generalization, and Hybridization of Coevolutionary Learning: A Case Study for Othello,” \emph{IEEE Transactions on Computational Intelligence and AI in Games}, vol. 5, no. 3, pp. 214--226, 2013.
+
+\bibitem{thill2012}
+M. Thill, P. Koch, and W. Konen, “Reinforcement Learning with N-tuples on the Game Connect-4,” in \emph{Parallel Problem Solving from Nature -- PPSN XII}, Lecture Notes in Computer Science, vol. 7491, Berlin, Heidelberg: Springer, 2012, pp. 184--194.
+
+\bibitem{tesauro1995}
+G. Tesauro, “Temporal Difference Learning and TD-Gammon,” \emph{Communications of the ACM}, vol. 38, no. 3, pp. 58--68, 1995.
+
+\bibitem{buro1999}
+M. Buro, “From Simple Features to Sophisticated Evaluation Functions,” in \emph{Proceedings of the First International Conference on Computers and Games}, London, UK: Springer, 1999, pp. 126--145.
+
+\bibitem{powell2007}
+W. B. Powell, \emph{Approximate Dynamic Programming: Solving the Curses of Dimensionality}. Hoboken, NJ, USA: John Wiley \& Sons, 2007. (Post-decision state / afterstate formulation.)
+
+\bibitem{tsitsiklis1997}
+J. N. Tsitsiklis and B. Van Roy, “An Analysis of Temporal-Difference Learning with Function Approximation,” \emph{IEEE Transactions on Automatic Control}, vol. 42, no. 5, pp. 674--690, 1997.
+
+\bibitem{mnih2015}
+V. Mnih, K. Kavukcuoglu, D. Silver, et al., “Human-level Control through Deep Reinforcement Learning,” \emph{Nature}, vol. 518, pp. 529--533, 2015. (General reference for function approximation + bootstrapping stability; not used in the reproduction.)
+
+\end{thebibliography}
+
+% =============================================================================
+\appendix
+\clearpage
+% =============================================================================
+\section{符号表}
+\label{app:notation}
+
+\begin{table}[H]
+\centering
+\caption{主要符号与含义}
+\label{tab:notation}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\renewcommand{\arraystretch}{1.1}
+\begin{tabularx}{\textwidth}{@{}L{2.9cm}Y@{}}
+\toprule
+符号 & 含义 \\
+\midrule
+$\Sset,\ s$ & 状态空间（可达棋盘集合）；棋盘状态（$4\times4$，$0$ 或 $2^k$） \\
+$e(s),\ e_{r,c}(s)$ & 指数表示；单元 $(r,c)$ 的指数（$0$ 空，$k$ 表示 $2^k$） \\
+$p(r,c)=4r+c$ & 单元的行优先扁平索引（$0,\dots,15$） \\
+$x(s),\ c$ & 网络输入编码（$0,\dots,c-1$）；每格取值数，$c=15$ \\
+$\Aset,\ \Aset(s)$ & 动作集 $\{\mathrm{U},\mathrm{R},\mathrm{D},\mathrm{L}\}$；状态 $s$ 的合法动作集 \\
+$T(s,a),\ s'=T(s,a)$ & 确定性 afterstate 算子；状态 $s$ 执行 $a$ 后的 afterstate \\
+$R(s,a),\ r_t$ & 一步奖励（合并新方块值之和）；第 $t$ 步奖励 \\
+$E(s'),\ e(s')$ & afterstate 的空单元集合；空单元个数（$1\le e(s')\le15$） \\
+$P(s,a,s''),\ P_{\mathrm{tile}}(s''\mid s')$ & 完整转移概率；随机落子条件分布（式 \eqref{eq:tile}） \\
+$\mu,\ s_0$ & 初始状态分布；初始状态 \\
+$s''$ & 下一状态（随机落子后）；$s_T$ 为终止状态 \\
+$G_t,\ T$ & 从 $t$ 起的无折扣回报；对局终止时刻 \\
+$\pi,\ \pi(a\mid s)$ & 策略；动作选择（本文为贪心确定性策略） \\
+$V^\pi(s),\ Q^\pi(s,a)$ & 策略 $\pi$ 下的状态值函数与动作值函数 \\
+$V^*(s),\ Q^*(s,a)$ & 最优状态值与最优动作值 \\
+$V^\pi_{\mathrm{after}}(s')$ & 策略 $\pi$ 的 afterstate 值函数（式 \eqref{eq:afterstate-def}） \\
+$\Eval(s,a)$ & 动作评估函数（三种方法定义不同，见表 \ref{tab:methods}） \\
+$f(s),\ f_a(s)$ & n 元组网络输出（值函数逼近）；Q-learning 中动作 $a$ 的网络输出 \\
+$m,\ n_i,\ L_i$ & 元组个数（$17$）；第 $i$ 个元组长度（$4$）；其单元序列 \\
+$\LUT_i,\ \idx_i,\ \addr_i$ & 第 $i$ 个元组的查找表；模式/地址索引（式 \eqref{eq:index-impl}） \\
+$w,\ \phi(s),\ W$ & 展平权重向量；特征向量；权重总数（$860{,}625$） \\
+$\alpha,\ \varepsilon,\ \gamma$ & 学习率（$0.0025$）；探索率（$0$）；折扣因子（$1$） \\
+$\delta$ & TD 误差 $r+V(s'')-V(s)$（或 $y-f(x)$） \\
+$y,\ x$ & 更新目标；被更新的棋盘（状态或 afterstate） \\
+$\hat w_r,\ \hat s_r,\ t_r$ & 第 $r$ 次重复的评估胜率、评估总分、训练 CPU 时间 \\
+$\bar x,\ s_x,\ h_x$ & 样本均值、样本标准差、95\% 置信区间半宽（式 \eqref{eq:ci}） \\
+$t_{0.975,\,29}$ & 自由度 $29$ 的 $t$ 分布 0.975 分位数（$\approx2.0452$） \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+% =============================================================================
+\section{补充推导与数值细节}
+\label{app:derivation}
+% =============================================================================
+
+\subsection{TD-state 期望的代数展开}
+\label{app:tdstate-expand}
+
+TD-state 的动作评估需要计算
+\begin{align*}
+  \Eval(s,a)&=r+\sum_{s''\in S''(s,a)}P(s,a,s'')\,V(s'')\\
+  &=r+\frac1e\sum_{i\in E(s')}\Bigl[0.9\,V\bigl(s'\oplus(i,2)\bigr)+0.1\,V\bigl(s'\oplus(i,4)\bigr)\Bigr],
+\end{align*}
+其中 $s'=T(s,a)$、$e=e(s')$，并约定对终止后继 $V(s'')=0$（概率质量保留、取值 $0$；终止后继仅当 $e=1$ 时出现）。若直接枚举后继，每个动作最多需 $2e\le30$ 次网络求值（每次 $17$ 次查表）。下面利用 n 元组网络的结构化简\textbf{非终止}后继的求值。记 $s'$ 的编码为 $x$，第 $t$ 个元组在 $x$ 上的地址为 $a_t$，单元 $i$ 若位于该元组的第 $p$ 个位置（$p\in\{0,1,2,3\}$，对应位权 $15^{3-p}$），则在空单元 $i$ 放置 $k\in\{1,2\}$ 的方块只改变包含 $i$ 的那些元组的地址：地址增加 $k\cdot15^{3-p}$，其余元组地址不变。于是对非终止后继有
+\begin{equation}
+\label{eq:tdstate-expand}
+  f\bigl(s'\oplus(i,k)\bigr)
+  =f(s')+\sum_{t:\,i\in L_t}\Bigl(\LUT_t\bigl[a_t+k\cdot15^{3-p(t,i)}\bigr]-\LUT_t[a_t]\Bigr),
+\end{equation}
+其中 $p(t,i)$ 为单元 $i$ 在元组 $L_t$ 中的位置。将式 \eqref{eq:tdstate-expand} 代入期望式并记 $\tilde V(s'')=\mathbf{1}\{s''\text{ 非终止}\}f(s'')$（终止后继取 $0$），得
+\begin{equation}
+\label{eq:tdstate-expected}
+\begin{aligned}
+  \sum_{s''}P(s,a,s'')V(s'')
+  ={}&\frac1e\sum_{i\in E(s')}\Bigl[0.9\,\tilde V\bigl(s'\oplus(i,2)\bigr)+0.1\,\tilde V\bigl(s'\oplus(i,4)\bigr)\Bigr]\\
+  ={}&f(s')+\frac1e\sum_{i\in E(s')}\sum_{t:\,i\in L_t}\Bigl[0.9\bigl(\LUT_t[a_t+15^{3-p(t,i)}]-\LUT_t[a_t]\bigr)\\
+  &+0.1\bigl(\LUT_t[a_t+2\cdot15^{3-p(t,i)}]-\LUT_t[a_t]\bigr)\Bigr]
+  -\frac1e\,\Delta_{\mathrm{term}}{},
+\end{aligned}
+\end{equation}
+其中 $\Delta_{\mathrm{term}}$ 是终止后继的修正项：当 $e(s')=1$ 且 $s'\oplus(i,2)$（或 $s'\oplus(i,4)$）终止时，该后继本应按 $f(s'\oplus(i,k))$ 计入上述展开，但按约定应取 $0$，故需从和中扣除 $0.9\,f(s'\oplus(i,2))$（或 $0.1\,f(s'\oplus(i,4))$）；当 $e(s')\ge2$ 时放置一个方块后仍至少有一个空单元，后继必非终止（命题 \ref{prop:terminal}），故 $\Delta_{\mathrm{term}}=0$。实现中（\path{src/training/kernels.py} 的 \texttt{\_td\_fill\_candidates}）先计算非终止展开对应的分子
+\[
+  \mathrm{num}=e\,f(s')+0.9\sum_{i\in E(s')}\Delta^{(2)}_i+0.1\sum_{i\in E(s')}\Delta^{(4)}_i,
+\]
+其中 $\Delta^{(k)}_i=\sum_{t:i\in L_t}\bigl(\LUT_t[a_t+k\cdot15^{3-p(t,i)}]-\LUT_t[a_t]\bigr)$；若 $e(s')=1$ 且某个后继终止，则再减去该后继的 $0.9\,(f(s')+\Delta^{(2)}_i)$ 或 $0.1\,(f(s')+\Delta^{(4)}_i)$，最后除以 $e$。该计算只需求 $17$ 个基地址权重以及每个空单元所涉及的表项（每元组至多 $4$ 个位置、每位置两个增量），把最坏 $30\times17=510$ 次查表降为约 $17+17\times4\times2=153$ 次（且无需构造后继棋盘），与原式 \eqref{eq:tdstate-eval} 严格相等、不引入近似误差；终止后继修正由 \path{tests/test_training.py} 的专门测试覆盖。
+
+\subsection{初始状态分布与有效学习率}
+\label{app:initial}
+
+\paragraph{初始分布。}两次随机落子按顺序进行：第一次在 $16$ 个单元中均匀选择，第二次在剩余 $15$ 个单元中均匀选择；每次独立以 $0.9/0.1$ 选择 $2/4$。对无序单元对 $\{i,j\}$，有
+\[
+  \Prob\bigl(s_0\ \text{在}\ i,j\ \text{处}\bigr)=
+  \begin{cases}
+    \dfrac{2\times0.9\times0.9}{16\times15}=\dfrac{0.81}{120}, & (2,2),\\[4pt]
+    \dfrac{2\times0.9\times0.1}{16\times15}=\dfrac{0.09}{120}, & (2,4)\ \text{或}\ (4,2),\\[4pt]
+    \dfrac{2\times0.1\times0.1}{16\times15}=\dfrac{0.01}{120}, & (4,4),
+  \end{cases}
+\]
+因子 $2$ 来自两个方块落入 $i,j$ 的先后次序（$2$ 与 $4$ 不同值时有两种次序），故总概率为
+\[
+  \sum_{\{i,j\}}\frac{0.81+0.18+0.01}{120}=120\cdot\frac{1}{120}=1.
+\]
+这对应式 \eqref{eq:initial}。
+
+\paragraph{局部权重与函数更新。}由 $\Delta\LUT_i[\idx_i(v_i(x))]=\alpha(y-f(x))$（对 $i=1,\dots,m$），更新后 $f(x)$ 的增量为
+\[
+  \Delta f(x)=\sum_{i=1}^{m}\Delta\LUT_i[\idx_i(v_i(x))]=m\alpha\bigl(y-f(x)\bigr),
+\]
+故 $f_{\mathrm{new}}(x)=(1-m\alpha)f(x)+m\alpha\,y$，即函数层面向目标移动的比例为 $m\alpha$。当 $m=17$、$\alpha=0.0025$ 时 $m\alpha=0.0425$；这解释了论文中 $\alpha$ 取 $10^{-3}$ 量级即可稳定学习的原因，也说明比较不同元组数 $m$ 的网络时，若希望保持函数层面的步长一致，应按 $1/m$ 缩放每个元组的权重更新（论文与本复现沿用“每元组同加 $\alpha\delta$”的原始约定，不缩放）。此外，地址约定式 \eqref{eq:index-paper}（小端）与式 \eqref{eq:index-impl}（大端）只相差元组单元顺序的反转，二者对应的 LUT 只是行置换，故网络函数类与学习动态等价；本复现采用大端以满足与参考 Java 实现的逐地址一致。
+
+\paragraph{$t$ 分位数。}对自由度 $\nu=29$ 的 $t$ 分布，其密度为
+\[
+  f_\nu(t)=\frac{\Gamma\bigl((\nu+1)/2\bigr)}{\sqrt{\nu\pi}\,\Gamma(\nu/2)}\Bigl(1+\frac{t^2}{\nu}\Bigr)^{-(\nu+1)/2},
+\]
+数值积分 $F_{29}(2.0452)\approx0.9750$，故 $t_{0.975,29}\approx2.0452$，用于式 \eqref{eq:ci}。
+
+\end{document}

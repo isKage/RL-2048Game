@@ -1,0 +1,120 @@
+\documentclass[UTF8,a4paper,11pt,fontset=fandol]{ctexart}
+\usepackage[margin=2.2cm]{geometry}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{amsmath}
+\usepackage{caption}
+\usepackage{float}
+\usepackage{array}
+\usepackage{xcolor}
+\usepackage{url}
+\usepackage[hidelinks]{hyperref}
+\emergencystretch=2em
+
+\captionsetup{font=small,labelsep=quad,skip=4pt}
+\setlength{\parskip}{2pt}
+\setlength{\abovecaptionskip}{5pt}
+\setlength{\belowcaptionskip}{0pt}
+
+\title{\vspace{-2.4em}\textbf{2048 游戏 n-tuple 时序差分学习复现报告}}
+\author{RL-2048Game 项目组}
+\date{2026 年 12 月}
+
+\begin{document}
+\maketitle
+\vspace{-2.2em}
+
+\section{实验设置与复现协议}
+
+本文复现 Szubert 与 Ja\'skowski（CIG 2014）[1] 的三种基于 n-tuple 网络的时序差分学习方法，并按要求固定学习率 $\alpha=0.0025$，报告论文 Table II 的结果（结果 1）与三种方法的训练学习曲线（结果 2）。三种方法为：Q-LEARNING（4 个动作价值网络）、TD-STATE（单网络状态价值；评估动作时需对随机新方块产生的全部后继状态按概率加权）与 TD-AFTERSTATE（单网络 afterstate 价值）。三者均采用论文的 systematic 17-tuple 标准网络：4 个横向 4-tuple、4 个纵向 4-tuple 与 9 个 $2\times2$ 方块 4-tuple；每个 tuple 的查找表有 $15^4=50\,625$ 个权重，网络共 $17\times15^4=860\,625$ 个权重。棋盘按 $4\times4$ 指数编码（空格为 0，方块 $2^k$ 记为 $k$，大于 14 截断为 14），网络输出为 17 个 tuple 查表值之和。
+
+训练协议与论文一致：权重初始化为 0，$\alpha=0.0025$，不使用显式探索（$\varepsilon=0$，纯贪婪）；每次运行训练 $500\,000$ 局，重复 30 次独立运行（训练随机种子互不相同，评估随机种子与训练流不相交）。学习曲线每 $25\,000$ 局做一次贪婪评估（每次 200 局）；最终评估在训练结束后于 $1\,000$ 局全新对局上进行。评价指标同论文：胜率（Winning rate）为出现 2048 方块的对局比例（出现后对局继续，胜负标志锁存）；总分（Total score）为对局最终得分的均值（合并奖励之和）；CPU 时间为纯训练耗时（不含评估）。表中“$\pm$”后为 30 次运行均值的 95\% 置信区间半宽，即 $t_{0.975,29}\,s/\sqrt{30}$（$t_{0.975,29}=2.0452$，$s$ 为样本标准差）；本文与论文的对比均以该 30 次运行的均值 $\pm$ 95\% 置信区间半宽为单位。
+
+实现方面，核心代码位于 \path{src/}，入口为 \path{main/train.py}、\path{main/evaluate.py} 与 \path{main/reproduce.py}；训练与评估由 Python 3.11 与 Numba 0.68 在 CPU（Intel Core i9-14900HX，24 核）上完成，而论文使用 2014 年的 Java 实现，故 CPU 时间的绝对值不可直接比较，胜率与总分是主要对比指标。另因三种方法统一取 $\alpha=0.0025$，Q-LEARNING 的参考值取论文 Table I 中 $\alpha=0.0025$ 行（$0.4796 \pm 0.0058$、$20\,453.4 \pm 122.4$），两个 TD 方法则与 Table II 一致。
+
+\section{结果（1）：Table II 复现}
+
+表~\ref{tab:table-ii} 给出三种方法在 $500\,000$ 局训练后的最终结果（30 次独立运行，每次 $1\,000$ 局评估）。与论文 Table II 相同，表中不含“Best”列，因为学习率已统一固定为 $\alpha=0.0025$。
+
+\begin{table}[htbp]
+  \centering
+  \caption{Table II 复现：$500\,000$ 局训练后的结果（$\alpha=0.0025$，30 次独立运行；均值 $\pm$ 95\% 置信区间半宽）。}
+  \label{tab:table-ii}
+  \begin{tabular}{@{}lccc@{}}
+    \toprule
+    Algorithm & Winning rate & Total score & CPU time [s] \\
+    \midrule
+    Q-Learning & $0.4757 \pm 0.0065$ & $20\,394.8 \pm 154.8$ & $191.1 \pm 6.3$ \\
+    TD-State & $0.9426 \pm 0.0035$ & $68\,708.8 \pm 986.8$ & $1\,937.5 \pm 139.4$ \\
+    TD-Afterstate & $0.9033 \pm 0.0077$ & $51\,282.7 \pm 633.1$ & $740.4 \pm 29.4$ \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+表~\ref{tab:paper-comparison} 将本文结果与论文参考值并排对比。Q-LEARNING 与 TD-AFTERSTATE 同论文高度一致：Q-LEARNING 的胜率差为 $-0.0039$、总分差为 $-58.6$，TD-AFTERSTATE 为 $-0.0029$ 与 $-38.3$，均小于两者 95\% 置信区间半宽的组合 $\sqrt{\mathrm{CI}_{\mathrm{ours}}^2+\mathrm{CI}_{\mathrm{paper}}^2}$（Q：$0.0087$ / $197.3$；TD-AFTERSTATE：$0.0092$ / $727.5$）。TD-STATE 则明显高于论文：胜率差 $+0.0754$、总分差 $+19\,779.1$，远超组合半宽（$0.0127$ / $1\,211.3$），且高于 TD-AFTERSTATE（$+0.0393$ / $+17\,426.1$）；此为系统性实现差异，第~\ref{sec:curves} 节将具体讨论。
+
+\begin{table}[htbp]
+  \centering
+  \caption{本文结果与论文参考值对比（论文为 Table I 中 $\alpha=0.0025$ 行；Q-LEARNING 因固定 $\alpha=0.0025$ 取同学习率参考值，两个 TD 方法与 Table II 一致）。}
+  \label{tab:paper-comparison}
+  \begin{tabular}{@{}lcccc@{}}
+    \toprule
+    Algorithm & \multicolumn{2}{c}{Winning rate} & \multicolumn{2}{c}{Total score} \\
+    \cmidrule(lr){2-3}\cmidrule(lr){4-5}
+     & Ours & Paper & Ours & Paper \\
+    \midrule
+    Q-Learning & $0.4757 \pm 0.0065$ & $0.4796 \pm 0.0058$ & $20\,394.8 \pm 154.8$ & $20\,453.4 \pm 122.4$ \\
+    TD-State & $0.9426 \pm 0.0035$ & $0.8672 \pm 0.0122$ & $68\,708.8 \pm 986.8$ & $48\,929.7 \pm 702.5$ \\
+    TD-Afterstate & $0.9033 \pm 0.0077$ & $0.9062 \pm 0.0051$ & $51\,282.7 \pm 633.1$ & $51\,320.9 \pm 358.4$ \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+需要说明的是，论文 Table II 的 Q-LEARNING 采用其最佳学习率 $\alpha=0.005$（$0.4980 \pm 0.0078$、$20\,504.6 \pm 163.5$、CPU $3\,136.8 \pm 61.7$ s），本文按任务要求统一固定 $\alpha=0.0025$，故 Q-LEARNING 以 Table I 的 $\alpha=0.0025$ 行为参考；论文 Table II 将 TD-STATE 总分记为 $48\,929.6$，与 Table I 的 $48\,929.66$ 仅为舍入差异，本文统一采用 Table I 数值。
+
+\section{结果（2）：学习曲线}\label{sec:curves}
+
+图~\ref{fig:winning-rate} 与图~\ref{fig:total-score} 分别给出胜率与总分随训练局数（$\times1000$）的变化。实线为 30 次独立运行的均值，阴影带为 95\% 置信区间半宽，点线为论文最终均值（Table I，$\alpha=0.0025$）；训练过程中每 $25\,000$ 局评估一次（每次 200 局），末点 $500\,000$ 局为 $1\,000$ 局最终评估。
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.85\textwidth]{figures/learning_curves_winning_rate.pdf}
+  \caption{Winning Rate 随训练局数（$\times1000$）的变化（$\alpha=0.0025$，30 次独立运行）。实线为均值，阴影带为 95\% 置信区间半宽，点线为论文最终均值（Table I，$\alpha=0.0025$）。}
+  \label{fig:winning-rate}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.85\textwidth]{figures/learning_curves_total_score.pdf}
+  \caption{Total Score 随训练局数（$\times1000$）的变化（$\alpha=0.0025$，30 次独立运行）。实线为均值，阴影带为 95\% 置信区间半宽，点线为论文最终均值（Table I，$\alpha=0.0025$）。}
+  \label{fig:total-score}
+\end{figure}
+
+图~\ref{fig:winning-rate} 与表~\ref{tab:table-ii} 显示：Q-LEARNING 与论文高度吻合（$0.4757 \pm 0.0065$、$20\,394.8 \pm 154.8$，差值在统计误差内），但曲线在 $500\,000$ 局处尚未收敛——从 25 万局到 50 万局，胜率由约 $0.29$ 升至 $0.4757$、总分由约 $17\,352$ 升至 $20\,394.8$，与论文 Fig.~9 一致。TD-AFTERSTATE 同样与论文接近（$0.9033 \pm 0.0077$、$51\,282.7 \pm 633.1$）：胜率在约 20 万局后进入 0.88--0.91 的高位平台（20 万局约 $0.88$，最终 $0.9033$），总分则继续上升（约 $47\,623$ $\to$ $51\,282.7$），与论文第 VI-A 节“以总分为学习目标，胜率饱和后总分仍可提升”的讨论一致。TD-STATE 在本文中表现最好：胜率与总分全程高于 TD-AFTERSTATE（20 万局时已达 $0.93$ / $61\,100$），最终为 $0.9426 \pm 0.0035$ 与 $68\,708.8 \pm 986.8$，明显超过论文的 $0.8672 \pm 0.0122$ 与 $48\,929.7 \pm 702.5$。
+
+TD-STATE 的偏高并非随机波动：其 30 次运行均值与论文之差（$+0.0754$ / $+19\,779.1$）远超两者 95\% 置信区间半宽的组合（$0.0127$ / $1\,211.3$），且各次运行普遍偏高，属于系统性的实现/协议差异。除随机数流（论文 MersenneTwister vs 本文 SplitMix64）与平局打破顺序（Java 的 \texttt{State2048.getPossibleMoves} 按 RIGHT、LEFT、DOWN、UP 枚举并以严格大于取首个最大值，本文按 UP、RIGHT、DOWN、LEFT）之外，最可能的原因是 \textbf{终止状态价值约定}：论文 Fig.~5 的伪代码未显式规定 $V(\text{terminal})$，而终局棋盘从不会作为学习状态 $s$ 出现，其网络输出不受训练约束；本文按 MDP 约定令 $V(\text{terminal})=0$，在动作评估的期望与 TD 目标中均排除终局后继的贡献（与 Q-LEARNING、TD-AFTERSTATE 及 Java 参考实现 \texttt{TDLGame2048.TDAfterstateLearn} 的终局处理一致）。2048-master 参考代码只含 TD-AFTERSTATE 学习器，不含 TD-STATE 实现，无法逐行对照作者原版。
+
+为检验这一解释，我们做了受控的单次 10 万局 TD-STATE 诊断实验（种子 20240614、评估 200 局，其余实现完全相同），只改变终局后继的处理：(A) 本文实现（EVALUATE 与 TD 目标均取 $V(\text{terminal})=0$）胜率 89.5\%、总分 $48\,070$；(B) 仅在 EVALUATE 中计入网络对终局棋盘的输出（TD 目标仍取 0）降至 80.0\% / $36\,217$；(C) 完全按论文 Fig.~5 字面（EVALUATE 与 TD 目标均使用网络输出）骤降至 42.5\% / $21\,837$。可见计入未训练的终局输出会严重干扰终局动作选择，论文较低的 86.7\% / 48.9k 很可能与这一实现细节有关；我们并不声称复现了论文 TD-STATE 的精确数值。
+
+CPU 时间方面，本文三种方法分别为 $191.1 \pm 6.3$、$740.4 \pm 29.4$、$1\,937.5 \pm 139.4$ s（按 Q-LEARNING、TD-AFTERSTATE、TD-STATE 顺序），论文 Table II 为 $3\,136.8 \pm 61.7$、$7\,967.5 \pm 165.3$、$24\,334.7 \pm 405.7$ s（Q-LEARNING 为 $\alpha=0.005$）。绝对值不可直接比较：本文约为论文对应值的 0.06--0.09 倍（快约 11--16 倍，约 1 个数量级），主要得益于 Numba 加速的内层循环与现代 CPU，而论文为 2014 年的 Java 实现。方法间相对关系与论文一致：两者 CPU 排序均为 Q-LEARNING $<$ TD-AFTERSTATE $<$ TD-STATE；TD-STATE 与 TD-AFTERSTATE 的耗时比在论文中约 3.05、本文约 2.62，同一量级。这也符合算法结构：Q-LEARNING 每步仅 4 次网络求值，TD-AFTERSTATE 评估 4 个确定性 afterstate，TD-STATE 还需枚举随机新方块的全部后继状态，单步代价最高。
+
+\section{复现说明与文件路径}
+
+复现全部结果的命令如下（项目根目录，\texttt{rl} conda 环境；\path{scripts/reproduce.sh} 完成训练、聚合与模型提升，\path{tests/report/plot_results.py} 生成两张学习曲线并严格校验协议（\path{tests/report/plot_results.sh} 为等价包装），\path{tests/report/table_results.py} 渲染 Table II 并校验报告数值与 \path{summary.json} 一致，\path{scripts/test.sh} 运行测试（\texttt{--quick} 跳过慢测试））：
+\begin{verbatim}
+bash scripts/reproduce.sh
+python tests/report/plot_results.py --expect-protocol
+python tests/report/table_results.py --check-tex \
+    outputs/reports/reproduce/reproduce.tex
+bash scripts/test.sh --quick
+\end{verbatim}
+报告在 \path{outputs/reports/reproduce/} 下用 Tectonic（XeTeX，Fandol 中文字体）编译：\texttt{tectonic -X compile reproduce.tex --keep-logs}。主要文件：\path{outputs/logs/training/summary.json} 与 \path{outputs/logs/training/learning_curves.csv}（全部数值来源）；\path{outputs/logs/training/} 下 90 份 \path{<algorithm>_run<NN>} 的 JSON/CSV 运行日志与配置；\path{outputs/checkpoints/<algorithm>.npz}（各方法最优模型）与 \path{outputs/checkpoints/cache/}（续训缓存）；\path{outputs/figures/} 下的 \path{learning_curves_winning_rate.pdf}、\path{learning_curves_total_score.pdf} 及同名 300 dpi PNG（结果 2 的两张图，报告嵌入其矢量拷贝）；\path{tests/report/}、\path{tests/test_cli.py} 与 \path{tests/test_report.py}（绘图、校验与测试脚本）。
+
+按照任务要求，本文只实现论文的 Q-LEARNING、TD-STATE、TD-AFTERSTATE 三种方法与 standard 17-tuple 网络，未实现 symmetric network 以及更大规模的 $2\times3$ 矩形 tuple 网络。
+
+\vspace{6pt}
+\begin{center}\small\textbf{参考文献}\end{center}
+\vspace{-8pt}
+{\small [1] M. Szubert and W. Ja\'skowski, “Temporal Difference Learning of N-Tuple Networks for the Game 2048,” in \emph{Proc. IEEE Conference on Computational Intelligence and Games (CIG)}, 2014, pp. 1--8.}
+
+\end{document}
