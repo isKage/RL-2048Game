@@ -108,7 +108,7 @@ python tests/report/table_results.py --check-tex \
     outputs/reports/reproduce/reproduce.tex
 bash scripts/test.sh --quick
 \end{verbatim}
-报告在 \path{outputs/reports/reproduce/} 下用 Tectonic（XeTeX，Fandol 中文字体）编译：\texttt{tectonic -X compile reproduce.tex --keep-logs}。主要文件：\path{outputs/logs/training/summary.json} 与 \path{outputs/logs/training/learning_curves.csv}（全部数值来源）；\path{outputs/logs/training/} 下 90 份 \path{<algorithm>_run<NN>} 的 JSON/CSV 运行日志与配置；\path{outputs/checkpoints/<algorithm>.npz}（各方法最优模型）与 \path{outputs/checkpoints/cache/}（续训缓存）；\path{outputs/figures/} 下的 \path{learning_curves_winning_rate.pdf}、\path{learning_curves_total_score.pdf} 及同名 300 dpi PNG（结果 2 的两张图，报告嵌入其矢量拷贝）；\path{tests/report/}、\path{tests/test_cli.py} 与 \path{tests/test_report.py}（绘图、校验与测试脚本）。
+报告在 \path{outputs/reports/reproduce/} 下用 Tectonic（XeTeX，Fandol 中文字体）编译：\texttt{tectonic -X compile reproduce.tex --keep-logs}。主要文件：\path{outputs/logs/reproduce/training/summary.json} 与 \path{outputs/logs/reproduce/training/learning_curves.csv}（全部数值来源）；\path{outputs/logs/reproduce/training/} 下 90 份 \path{<algorithm>_run<NN>} 的 JSON/CSV 运行日志与配置；\path{outputs/checkpoints/reproduce/<algorithm>.npz}（各方法最优模型）与 \path{outputs/checkpoints/reproduce/cache/}（续训缓存）；\path{outputs/figures/reproduce/} 下的 \path{learning_curves_winning_rate.pdf}、\path{learning_curves_total_score.pdf} 及同名 300 dpi PNG（结果 2 的两张图，报告嵌入其矢量拷贝）；\path{tests/report/}、\path{tests/reproduce/test_cli.py} 与 \path{tests/reproduce/test_report.py}（绘图、校验与测试脚本）。
 
 按照任务要求，本文只实现论文的 Q-LEARNING、TD-STATE、TD-AFTERSTATE 三种方法与 standard 17-tuple 网络，未实现 symmetric network 以及更大规模的 $2\times3$ 矩形 tuple 网络。
 

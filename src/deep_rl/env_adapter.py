@@ -2,7 +2,7 @@
 
 Rules are **not** re-implemented here.  The fast adapter delegates every rule
 decision to the already-completed 2014 game kernels in
-``src/training/kernels.py`` (``apply_move_nb``, ``add_random_tile_nb``,
+``src/common/game_rules.py`` (``apply_move_nb``, ``add_random_tile_nb``,
 ``is_terminal_nb``, ``max_exponent``, SplitMix64 ``_next_rand``) which are
 themselves cross-checked against the standalone ``GAME/game2048.py`` engine.
 The tests replay random boards through both and require identical
@@ -34,14 +34,14 @@ from typing import Any, Iterable
 import numpy as np
 from numba import njit
 
-from src.training.kernels import (
+from src.common.game_rules import (
     _next_rand as _splitmix64_next_nb,
     add_random_tile_nb,
     apply_move_nb,
+    get_game_tables as get_tables,
     is_terminal_nb,
     max_exponent,
 )
-from src.training.tables import get_tables
 
 from .interfaces import (
     ACTION_NAMES,

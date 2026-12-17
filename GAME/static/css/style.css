@@ -1635,6 +1635,62 @@ kbd {
   border-radius: 999px;
 }
 
+/* Grouped model selector: Reproduce (2014) / Deep RL headings above the same cards. */
+.model-list--grouped {
+  gap: 8px;
+  max-height: 400px;
+}
+
+.model-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.model-group-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 0 3px;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.025em;
+  line-height: 1.35;
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+
+.model-group-title::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  border-radius: 999px;
+  background: var(--glass-border-soft);
+}
+
+.model-group-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+/* The grouped five-model list must not ellipsize display names such as
+   "FC-CNN+TD-Afterstate" / "FC-CNN+Double DQN": let them wrap to a second line. */
+.model-list--grouped .model-name {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  overflow-wrap: anywhere;
+}
+
+.model-card--unavailable .model-sub {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  overflow-wrap: anywhere;
+}
+
 .model-card {
   display: flex;
   align-items: center;
@@ -1666,6 +1722,25 @@ kbd {
 
 .model-card[aria-busy="true"] {
   opacity: 0.72;
+}
+
+.model-card--unavailable,
+.model-card--unavailable:hover {
+  opacity: 0.62;
+  cursor: not-allowed;
+  transform: none;
+}
+
+.model-unavailable-tag {
+  display: inline-block;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--danger);
+  background: var(--chip-bg);
+  border: 1px solid var(--glass-border-soft);
+  white-space: nowrap;
 }
 
 .model-glyph {
@@ -2031,6 +2106,47 @@ kbd {
   font-size: 10.5px;
   color: var(--ink-3);
   font-variant-numeric: tabular-nums;
+}
+
+/* Auto-play transport: Pause / Resume (auto mode only, while running or paused). */
+.auto-transport {
+  margin-top: 8px;
+}
+
+.auto-pause-btn {
+  width: 100%;
+  height: 38px;
+  border-radius: 12px;
+  font-size: 12.5px;
+  gap: 6px;
+}
+
+.auto-pause-btn[hidden] {
+  display: none !important;
+}
+
+.auto-pause-btn .icon {
+  width: 14px;
+  height: 14px;
+}
+
+.auto-pause-btn .icon-play {
+  display: none;
+}
+
+.auto-pause-btn[data-paused="true"] .icon-play {
+  display: block;
+}
+
+.auto-pause-btn[data-paused="true"] .icon-pause {
+  display: none;
+}
+
+.auto-pause-btn[data-paused="true"] {
+  color: var(--btn-ink);
+  background: linear-gradient(140deg, var(--btn-a) 0%, var(--btn-b) 100%);
+  border-color: rgba(255, 255, 255, 0.3);
+  box-shadow: 0 14px 28px -14px var(--btn-shadow), inset 0 1px 0 rgba(255, 255, 255, 0.46), inset 0 -1px 0 rgba(0, 0, 0, 0.12);
 }
 
 .panel-divider {

@@ -1,3 +1,14 @@
+# Unified Python dependencies for the whole RL-2048Game project:
+#   * reproduce  -- the 2014 n-tuple TD reproduction (numpy, numba, matplotlib, ...)
+#   * deep-rl    -- the FC-CNN + Global Embedding extension (torch, pyyaml)
+#   * GAME UI    -- the standalone web UI (standard library only)
+#
+# Install once, from the project root, inside the active environment:
+#   pip install -r requirements.txt
+#
+# Merged from the former Deep RL extras file (removed after the merge); version
+# specifiers of the shared packages were identical and are unchanged.
+
 # Core: n-tuple TD training/evaluation (Numba backend) and learning-curve plots
 numpy>=2.0
 numba>=0.60
@@ -5,3 +16,15 @@ matplotlib>=3.8
 # PDF preview / verification used by the test-suite and docs checks
 pypdfium2>=4.30
 pillow>=10.0
+
+# Deep RL extension: neural-network training + inference for both FC-CNN methods
+# (CPU or CUDA build).  Install the build matching your driver if you need GPU
+# training, e.g. from https://pytorch.org/get-started/locally/ ; a plain
+# `pip install torch` is enough for CPU inference and for the UI (main/play.py).
+torch>=2.0
+
+# YAML config loading for configs/deep_rl/*.yaml (and the reproduce configs are
+# loaded by the built-in parser in src/reproduce/config.py, so PyYAML is optional
+# there).  src/deep_rl/config_io.py also ships a small fallback parser for the
+# shipped files, so this is optional at runtime.
+pyyaml>=6.0

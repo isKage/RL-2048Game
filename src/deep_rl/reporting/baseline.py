@@ -2,9 +2,9 @@
 
 Data sources (never written, never re-trained by this package):
 
-* ``outputs/logs/training/learning_curves.csv`` — 3 algorithms × 20 points
+* ``outputs/logs/reproduce/training/learning_curves.csv`` — 3 algorithms × 20 points
   (25k..500k, 30-run means, 200 evaluation games per point, final point 1000);
-* ``outputs/logs/training/summary.json`` — final per-algorithm statistics
+* ``outputs/logs/reproduce/training/summary.json`` — final per-algorithm statistics
   (30-run mean ± 95% t-CI half-width, CPU time), ``table.rows`` and protocol;
 * ``outputs/reports/reproduce/reproduce.tex`` — the frozen 2014 reproduction
   report whose Table II must agree with ``summary.json``.

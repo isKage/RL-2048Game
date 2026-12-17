@@ -9,7 +9,7 @@ Two backends are available:
   evaluate_agent path, useful for cross-checking the fast backend (slow).
 
 The script can evaluate one checkpoint, a promoted method checkpoint
-(``outputs/checkpoints/<algorithm>.npz``) or all three promoted checkpoints
+(``outputs/checkpoints/reproduce/<algorithm>.npz``) or all three promoted checkpoints
 (``--all``) on a common seed to build the summary table.
 
 Examples
@@ -17,8 +17,8 @@ Examples
 Activate your environment first (``conda activate rl``), then from the project root::
 
     python main/evaluate.py --all --games 1000
-    python main/evaluate.py --algorithm td-afterstate --games 1000 --json outputs/logs/evaluation/td_afterstate.json
-    python main/evaluate.py --checkpoint outputs/checkpoints/td-afterstate.npz --games 20 --backend python
+    python main/evaluate.py --algorithm td-afterstate --games 1000 --json outputs/logs/reproduce/evaluation/td_afterstate.json
+    python main/evaluate.py --checkpoint outputs/checkpoints/reproduce/td-afterstate.npz --games 20 --backend python
 """
 
 from __future__ import annotations
@@ -33,7 +33,7 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-import config  # noqa: E402
+from src.reproduce import config  # noqa: E402
 
 ALGORITHM_TO_MODE = {
     "q-learning": "q",
@@ -48,7 +48,7 @@ def build_parser() -> argparse.ArgumentParser:
         formatter_class=argparse.ArgumentDefaultsHelpFormatter,
     )
     parser.add_argument("--checkpoint", type=Path, default=None, metavar="PATH", help=".npz checkpoint to evaluate")
-    parser.add_argument("--algorithm", choices=list(config.ALGORITHMS), default=None, help="evaluate outputs/checkpoints/<algorithm>.npz")
+    parser.add_argument("--algorithm", choices=list(config.ALGORITHMS), default=None, help="evaluate outputs/checkpoints/reproduce/<algorithm>.npz")
     parser.add_argument("--all", action="store_true", help="evaluate all three promoted checkpoints on a common seed")
     parser.add_argument("--games", type=int, default=config.EVAL_GAMES, help="number of evaluation games")
     parser.add_argument("--seed", type=int, default=None, help="base RNG seed (default: checkpoint eval seed / common seed for --all)")
@@ -65,7 +65,7 @@ def _promoted_path(algorithm: str, checkpoint_dir: Path | None = None) -> Path:
 
 
 def _list_models() -> int:
-    from src.models.serialization import read_checkpoint_metadata
+    from src.reproduce.models.serialization import read_checkpoint_metadata
 
     found = False
     for algorithm in config.ALGORITHMS:
@@ -90,7 +90,7 @@ def _list_models() -> int:
 
 
 def _evaluate_numba(path: Path, games: int, seed: int | None) -> dict[str, Any]:
-    from src.training.trainer import evaluate_checkpoint
+    from src.reproduce.training.trainer import evaluate_checkpoint
 
     metrics, metadata = evaluate_checkpoint(path, games, seed=seed)
     algorithm = str(metadata.get("algorithm", ""))
@@ -111,10 +111,10 @@ def _evaluate_numba(path: Path, games: int, seed: int | None) -> dict[str, Any]:
 
 
 def _evaluate_python(path: Path, games: int, seed: int | None) -> dict[str, Any]:
-    from src.agents.ntuple_agent import NtupleAgent
-    from src.envs import Game2048Env
-    from src.models.serialization import load_checkpoint
-    from src.utils.evaluation import evaluate_agent
+    from src.reproduce.agents.ntuple_agent import NtupleAgent
+    from src.common.envs import Game2048Env
+    from src.reproduce.models.serialization import load_checkpoint
+    from src.reproduce.utils.evaluation import evaluate_agent
 
     value_fn, metadata = load_checkpoint(path)
     algorithm = str(metadata.get("algorithm", ""))

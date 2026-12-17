@@ -4,7 +4,7 @@
 // Server kinds:
 //   "standalone"  -> GAME/run.py (manual only, no provider)
 //   "mock"        -> GAME/tests/mock_provider.py (deterministic demo heuristics)
-//   "real"        -> main/play.py (RLModelProvider with trained checkpoints in outputs/checkpoints/)
+//   "real"        -> main/play.py (unified provider with checkpoints in outputs/checkpoints/{reproduce,deep-rl}/)
 //   anything else -> GAME/tests/ui_scene_server.py --scene <kind> (preloaded boards)
 import { spawn } from "node:child_process";
 import fs from "node:fs";
@@ -133,6 +133,10 @@ export async function uiSnapshot(page) {
       goal: document.getElementById("goal-fill").style.getPropertyValue("--goal"),
       mode: app.mode,
       autoRunning: app.autoRunning,
+      autoPaused: app.autoPaused,
+      autoLoopActive: app.autoLoopActive,
+      autoPauseHidden: document.getElementById("auto-pause-btn").hidden,
+      autoPauseText: document.getElementById("auto-pause-label").textContent,
       overlayOpen: app.overlayOpen,
       overlayHidden: document.getElementById("overlay").hidden,
       overlayKind: document.getElementById("overlay").dataset.kind,

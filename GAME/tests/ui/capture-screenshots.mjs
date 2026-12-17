@@ -4,7 +4,7 @@
  * Each shot gets a fresh server on an ephemeral port; scenes use preloaded
  * boards (GAME/tests/ui_scene_server.py) so captures are deterministic.
  *
- * Provider policy: when promoted checkpoints exist in outputs/checkpoints/, the
+ * Provider policy: when the real checkpoints exist in outputs/checkpoints/{reproduce,deep-rl}/, the
  * model-facing shots (desktop-light/dark, auto-mode, auto-mode-dark, narrow-auto)
  * are OWNED by capture-real-provider.mjs (-Mode real) and are skipped here so
  * this script can never replace real model metadata with MockPolicyProvider data.
@@ -44,11 +44,14 @@ let allClean = true;
 // Real promoted checkpoints take ownership of the model-facing shots: -Mode real
 // recaptures desktop-light/dark, auto-mode(+dark) and narrow-auto with real
 // metadata; this script must not overwrite them with demo mock data.
+const CHECKPOINT_ROOT = path.join(ROOT, "outputs", "checkpoints");
 const REAL_CHECKPOINTS = [
-  "q-learning.npz",
-  "td-state.npz",
-  "td-afterstate.npz",
-].every((name) => fs.existsSync(path.join(ROOT, "outputs", "checkpoints", name)));
+  path.join("reproduce", "q-learning.npz"),
+  path.join("reproduce", "td-state.npz"),
+  path.join("reproduce", "td-afterstate.npz"),
+  path.join("deep-rl", "fc_cnn_td_afterstate", "final.pt"),
+  path.join("deep-rl", "fc_cnn_double_dqn", "final.pt"),
+].every((relative) => fs.existsSync(path.join(CHECKPOINT_ROOT, relative)));
 const SKIP_REAL = "promoted RL checkpoints present -> owned by -Mode real (skipped)";
 
 /* 1+2. desktop-light / desktop-dark ---------------------------------------- */

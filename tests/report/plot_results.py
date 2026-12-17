@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """Plot the two learning-curve figures of the 2048 TD reproduction.
 
-Reads ``outputs/logs/training/summary.json`` (preferred) and/or
-``outputs/logs/training/learning_curves.csv`` (both produced by
+Reads ``outputs/logs/reproduce/training/summary.json`` (preferred) and/or
+``outputs/logs/reproduce/training/learning_curves.csv`` (both produced by
 ``main/reproduce.py``), validates the expected schema and renders:
 
-* ``outputs/figures/learning_curves_winning_rate.{pdf,png}``
+* ``outputs/figures/reproduce/learning_curves_winning_rate.{pdf,png}``
   -- Winning rate vs Training games (x1000);
-* ``outputs/figures/learning_curves_total_score.{pdf,png}``
+* ``outputs/figures/reproduce/learning_curves_total_score.{pdf,png}``
   -- Total score vs Training games (x1000).
 
 Each curve is the mean over the 30 independent runs; the shaded band is the
@@ -29,7 +29,7 @@ Examples
         --curves path/to/learning_curves.csv --out-dir /tmp/figures
 
     # CSV only (e.g. if summary.json was not written):
-    python tests/report/plot_results.py --source csv --curves outputs/logs/training/learning_curves.csv
+    python tests/report/plot_results.py --source csv --curves outputs/logs/reproduce/training/learning_curves.csv
 """
 
 from __future__ import annotations
@@ -53,7 +53,7 @@ PROJECT_ROOT = Path(__file__).resolve().parents[2]
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-import config  # noqa: E402
+from src.reproduce import config  # noqa: E402
 from tests.report import common  # noqa: E402
 
 #: Per-metric plotting configuration.

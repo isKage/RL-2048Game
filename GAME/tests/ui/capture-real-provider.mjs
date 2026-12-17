@@ -1,14 +1,15 @@
 /**
  * Re-capture the model-facing screenshots with the REAL RL provider.
  *
- * Starts `main/play.py` (which injects src.serving.RLModelProvider with the
- * checkpoints in outputs/checkpoints/), then captures:
+ * Starts `main/play.py` (which injects the unified five-model RL provider with the
+ * checkpoints in outputs/checkpoints/{reproduce,deep-rl}/), then captures:
  *   desktop-light.png, desktop-dark.png  (initial board; auto tab shows real models)
  *   auto-mode.png, auto-mode-dark.png    (TD-Afterstate auto-playing a real game)
  *   narrow-auto.png                      (mobile auto panel with real model cards)
  *
- * Preconditions: outputs/checkpoints/{q-learning,td-state,td-afterstate}.npz (or
- * at least 3 usable checkpoints) must exist.  If fewer than 3 models are found
+ * Preconditions: outputs/checkpoints/reproduce/{q-learning,td-state,td-afterstate}.npz
+ * and outputs/checkpoints/deep-rl/{fc_cnn_td_afterstate,fc_cnn_double_dqn}/final.pt
+ * (or at least 3 usable models) must exist.  If fewer than 3 models are found
  * the script aborts without overwriting existing screenshots.
  *
  * Usage: node capture-real-provider.mjs   (or: powershell -File GAME/tests/ui/run-e2e.ps1 -Mode real)

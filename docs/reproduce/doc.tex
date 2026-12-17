@@ -652,7 +652,7 @@ $x=s'=T(s,a)$；$s''$ 终止时 $y=0$；否则 $y=r_{\mathrm{next}}+V(s'_{\mathr
 \[
   c=15\quad\Longleftrightarrow\quad x_{r,c}(s)\in\{0,1,\dots,14\},
 \]
-理由是实际对局中几乎没有可信报道出现过大于 $2^{14}=16384$ 的方块（论文脚注 3），把 $c$ 从 $18$ 降到 $15$ 可使每个 4 元组的权重数从 $18^4=104{,}976$ 降到 $15^4=50{,}625$，从而把整个网络的参数量控制在可训练规模。为此，当棋盘上出现 $2^{15},2^{16},2^{17}$ 等超过 $2^{14}$ 的方块时，编码时将其指数\textbf{截断}为 $14$（即 $\min(k,14)$）；注意截断只作用于网络输入编码，奖励、得分与 TD 目标中的数值均保持精确，不受截断影响。本复现 \texttt{src/models/ntuple.py} 的 \texttt{encode\_exponents} 即按此实现，\texttt{config.MAX\_EXPONENT=14}；在标准 17 元组网络 500{,}000 局训练中，$16384$ 方块可以被构造出来（论文第 V 节亦观察到训练中后期学会构造 $16384$ 方块），而 $32768$ 及以上在标准网络下几乎不出现，因此截断对结果影响可忽略。表 \ref{tab:encoding} 给出方块值与编码的对应关系。
+理由是实际对局中几乎没有可信报道出现过大于 $2^{14}=16384$ 的方块（论文脚注 3），把 $c$ 从 $18$ 降到 $15$ 可使每个 4 元组的权重数从 $18^4=104{,}976$ 降到 $15^4=50{,}625$，从而把整个网络的参数量控制在可训练规模。为此，当棋盘上出现 $2^{15},2^{16},2^{17}$ 等超过 $2^{14}$ 的方块时，编码时将其指数\textbf{截断}为 $14$（即 $\min(k,14)$）；注意截断只作用于网络输入编码，奖励、得分与 TD 目标中的数值均保持精确，不受截断影响。本复现 \texttt{src/reproduce/models/ntuple.py} 的 \texttt{encode\_exponents} 即按此实现，\texttt{config.MAX\_EXPONENT=14}；在标准 17 元组网络 500{,}000 局训练中，$16384$ 方块可以被构造出来（论文第 V 节亦观察到训练中后期学会构造 $16384$ 方块），而 $32768$ 及以上在标准网络下几乎不出现，因此截断对结果影响可忽略。表 \ref{tab:encoding} 给出方块值与编码的对应关系。
 
 \begin{table}[htbp]
 \centering
@@ -892,7 +892,7 @@ TD-afterstate & 每个动作：1 次 afterstate 计算 + $17$ 次查表 & 4 个�
 \label{sec:protocol}
 % =============================================================================
 
-本节给出与论文第 IV 节及本复现任务要求完全一致的实验协议，包括训练回合、超参数、评估指标、30 次独立重复的统计方法，以及“Best”列的处理方式。协议的全部可调参数集中在项目根目录的 \texttt{config.py} 中，便于复现与修改。
+本节给出与论文第 IV 节及本复现任务要求完全一致的实验协议，包括训练回合、超参数、评估指标、30 次独立重复的统计方法，以及“Best”列的处理方式。协议的全部可调参数集中在 \path{configs/reproduce/} 的三份 resolved 配置 YAML 中（代码侧路径、tuple 布局、默认值与辅助函数位于 \path{src/reproduce/config.py}），便于复现与修改。
 
 \subsection{训练回合与在线更新}
 \label{sec:protocol:training}
@@ -902,10 +902,10 @@ TD-afterstate & 每个动作：1 次 afterstate 计算 + $17$ 次查表 & 4 个�
   \item 将值函数网络的权重全部初始化为 $0$（Q-learning 为四个网络全部清零）。
   \item 进行 $N_{\mathrm{train}}=500{,}000$ 局训练对局。每局从初始分布 $\mu$ 采样初始状态 $s_0$（两次随机落子），然后按算法 \ref{alg:engine} 循环：贪心选择动作、执行动作得到 $(r,s',s'')$、按所选方法在线更新一次权重（算法 \ref{alg:q}、\ref{alg:tdstate} 或 \ref{alg:tdafter}）、累计得分、令 $s\gets s''$；直到 $s$ 终止。
   \item 训练过程中不做任何批量回放、经验回放或目标网络；每次更新只使用当前一步的转移，学习率恒为 $\alpha=0.0025$，无学习率衰减，无折扣（$\gamma=1$），无显式探索（$\varepsilon=0$）。
-  \item 训练结束后得到最终网络；训练过程中每 $25{,}000$ 局（即每个学习曲线评估点）保存一次可恢复缓存（含权重、RNG 状态与评估历史，位于 \path{outputs/checkpoints/cache/}，命名形如 \path{td-afterstate_run00_latest.npz}，$500{,}000$ 局后另存 \path{..._final.npz}），训练入口支持从最新缓存精确续训。
+  \item 训练结束后得到最终网络；训练过程中每 $25{,}000$ 局（即每个学习曲线评估点）保存一次可恢复缓存（含权重、RNG 状态与评估历史，位于 \path{outputs/checkpoints/reproduce/cache/}，命名形如 \path{td-afterstate_run00_latest.npz}，$500{,}000$ 局后另存 \path{..._final.npz}），训练入口支持从最新缓存精确续训。
   \item 对最终网络在 $N_{\mathrm{eval}}=1{,}000$ 局全新的对局上做贪心评估（不更新权重），记录胜率与总分，并记录本次重复的训练耗时。
 \end{enumerate}
-算法 \ref{alg:protocol} 概括了 30 次重复的完整协议。需要强调：评估对局与训练对局使用不相交的随机数流与全新初始状态，评估阶段完全不学习。记第 $r$ 个 run 的训练种子为 $\mathrm{seed}_r$，它等于 \texttt{SEED\_BASE}+$r$（\texttt{SEED\_BASE}=20240614，$r=0,\dots,29$）；最终评估使用种子 $\mathrm{seed}_r+1{,}000{,}003$ 的独立流（$1{,}000$ 局），学习曲线评估使用 $\mathrm{seed}_r+1{,}000{,}004$ 起始的独立流（每点 $200$ 局，流跨评估点连续推进）。同一 run 编号在三种方法间共享训练种子与最终评估种子，使方法间最终评估使用公共随机数、降低抽样噪声；不同方法因策略不同会走出不同对局轨迹，故我们复现的是统计分布而非逐局轨迹。具体实现见 \path{src/training/trainer.py}（\texttt{TrainConfig}）与 \texttt{config.py} 的 \texttt{run\_seed}，细节见第 \ref{sec:impl:numeric} 节。
+算法 \ref{alg:protocol} 概括了 30 次重复的完整协议。需要强调：评估对局与训练对局使用不相交的随机数流与全新初始状态，评估阶段完全不学习。记第 $r$ 个 run 的训练种子为 $\mathrm{seed}_r$，它等于 \texttt{SEED\_BASE}+$r$（\texttt{SEED\_BASE}=20240614，$r=0,\dots,29$）；最终评估使用种子 $\mathrm{seed}_r+1{,}000{,}003$ 的独立流（$1{,}000$ 局），学习曲线评估使用 $\mathrm{seed}_r+1{,}000{,}004$ 起始的独立流（每点 $200$ 局，流跨评估点连续推进）。同一 run 编号在三种方法间共享训练种子与最终评估种子，使方法间最终评估使用公共随机数、降低抽样噪声；不同方法因策略不同会走出不同对局轨迹，故我们复现的是统计分布而非逐局轨迹。具体实现见 \path{src/reproduce/training/trainer.py}（\texttt{TrainConfig}）与 \texttt{config.py} 的 \texttt{run\_seed}，细节见第 \ref{sec:impl:numeric} 节。
 
 \begin{algorithm}[htbp]
 \caption{本复现的训练与评估协议（每种方法 $30$ 次独立重复）}
@@ -930,7 +930,7 @@ TD-afterstate & 每个动作：1 次 afterstate 计算 + $17$ 次查表 & 4 个�
 
 \begin{table}[htbp]
 \centering
-\caption{本复现的超参数与实验设置（对应论文第 IV 节；集中定义于 \texttt{config.py}）}
+\caption{本复现的超参数与实验设置（对应论文第 IV 节；集中定义于 \path{configs/reproduce/} 与 \path{src/reproduce/config.py}）}
 \label{tab:hyper}
 \small
 \setlength{\tabcolsep}{4pt}
@@ -951,7 +951,7 @@ MDP & 折扣因子 $\gamma$ & $1$（无折扣） & 与论文式 (1)、(2) 一致
 训练 & 每重复训练局数 $N_{\mathrm{train}}$ & $500{,}000$ & 三种方法相同；论文表 I/II 协议 \\
 训练 & 独立重复次数 $R$ & $30$ & 独立随机种子；统计平均与 95\% 置信区间 \\
 训练 & 随机种子 & 训练 \texttt{SEED\_BASE}+$r$；最终评估 $+1{,}000{,}003$；曲线评估流 $+1{,}000{,}004$ 起 & 同一 run 编号在三种方法间共享训练/最终评估种子（公共随机数）；评估与训练流不相交；\texttt{SEED\_BASE}=20240614 \\
-训练 & 断点缓存间隔 & 每 $25{,}000$ 局（每个评估点） & 缓存位于 \path{outputs/checkpoints/cache/}（如 \path{td-afterstate_run00_latest.npz} 与 \path{..._final.npz}），含权重、RNG 状态与评估历史，支持精确续训 \\
+训练 & 断点缓存间隔 & 每 $25{,}000$ 局（每个评估点） & 缓存位于 \path{outputs/checkpoints/reproduce/cache/}（如 \path{td-afterstate_run00_latest.npz} 与 \path{..._final.npz}），含权重、RNG 状态与评估历史，支持精确续训 \\
 评估 & 每重复评估局数 $N_{\mathrm{eval}}$ & $1{,}000$ & 贪心、不学习、全新对局 \\
 评估 & 胜利判定 / 指标 & 最大方块 $\ge2048$ / 胜率、总分、CPU 时间 & 胜率 $=$ 达到 $2048$ 的对局比例；总分为平均得分 \\
 评估 & 学习曲线诊断点 & 每 $25{,}000$ 局，$200$ 局评估（$500{,}000$ 局处用 $1{,}000$ 局最终评估） & 共 $20$ 个点（$25{,}000$--$475{,}000$ 为曲线点；$500{,}000$ 为最终评估并作曲线末点）；不参与最终表指标；见第 \ref{sec:protocol:curves} 节 \\
@@ -968,7 +968,7 @@ MDP & 折扣因子 $\gamma$ & $1$（无折扣） & 与论文式 (1)、(2) 一致
   \text{胜率：}\quad & \hat w_r=\frac{1}{1000}\sum_{k=1}^{1000}\mathbf{1}\{M_{r,k}\ge2048\},\label{eq:winrate}\\
   \text{总分：}\quad & \hat s_r=\frac{1}{1000}\sum_{k=1}^{1000}S_{r,k}.\label{eq:totalscore}
 \end{align}
-由注 \ref{rem:markov}(b)，$M_{r,k}\ge2048$ 等价于该局过程中曾出现 $2048$ 方块。总分为整局所有合并奖励之和式 \eqref{eq:score}，是论文中“total score”的对应量（非单步平均分）。此外记录第 $r$ 次重复的\textbf{CPU 时间} $t_r$：按论文定义，它衡量“学习代理所花费的 CPU 时间”。本复现由 \path{src/training/trainer.py} 在训练循环中以 \texttt{time.process\_time()} 累计所有训练内核批次的进程 CPU 时间，\textbf{不含} Numba JIT 预热（训练前先做 1 局 warmup）、学习曲线评估、最终 $1{,}000$ 局评估、检查点保存与日志 I/O；单位为秒。由于不同硬件与 Python/Numba 实现的速度不同，CPU 时间只在本机内部做方法间相对比较，并与论文的相对趋势（TD-state $\gg$ TD-afterstate $>$ Q-learning）对照，而不宜与论文的绝对秒数直接比较。
+由注 \ref{rem:markov}(b)，$M_{r,k}\ge2048$ 等价于该局过程中曾出现 $2048$ 方块。总分为整局所有合并奖励之和式 \eqref{eq:score}，是论文中“total score”的对应量（非单步平均分）。此外记录第 $r$ 次重复的\textbf{CPU 时间} $t_r$：按论文定义，它衡量“学习代理所花费的 CPU 时间”。本复现由 \path{src/reproduce/training/trainer.py} 在训练循环中以 \texttt{time.process\_time()} 累计所有训练内核批次的进程 CPU 时间，\textbf{不含} Numba JIT 预热（训练前先做 1 局 warmup）、学习曲线评估、最终 $1{,}000$ 局评估、检查点保存与日志 I/O；单位为秒。由于不同硬件与 Python/Numba 实现的速度不同，CPU 时间只在本机内部做方法间相对比较，并与论文的相对趋势（TD-state $\gg$ TD-afterstate $>$ Q-learning）对照，而不宜与论文的绝对秒数直接比较。
 
 \subsection{30 次独立重复与 95\% 置信区间}
 \label{sec:protocol:ci}
@@ -982,7 +982,7 @@ MDP & 折扣因子 $\gamma$ & $1$（无折扣） & 与论文式 (1)、(2) 一致
 \end{align}
 结果写成 $\bar x\pm h_x$，其中“$\pm$”后的数值是 95\% 置信区间的\textbf{半宽}（half-width），与论文表 I/II 的约定一致（论文注明“‘$\pm$’ precedes half of the width of the 95\% confidence interval”）。这里采用 $t$ 分布而非标准正态分位数，是因为总体标准差未知、仅由 $n=30$ 的样本估计；$t_{0.975,29}=2.0452$ 大于 $z_{0.975}=1.9600$，在小样本下给出更保守（更宽）的区间。$n=30$ 时自由度为 $29$，对应的 95\% 双侧临界值可由 $t$ 分布数值积分或查表得到，本复现用 $2.0452$。
 
-需要注意统计对象：式 \eqref{eq:ci} 刻画的是\textbf{训练随机性}导致的 $30$ 次重复之间的波动，而不是单次 $1{,}000$ 局评估内的二项抽样波动。每次重复用 $1{,}000$ 局评估来降低评估噪声（对胜率，单次评估的标准误最大约 $0.5/\sqrt{1000}\approx0.016$，但在 $30$ 次重复上平均后，重复间均值的不确定度由 $s_x/\sqrt{30}$ 刻画；$s_x$ 本身已包含训练随机性与评估噪声），因此按重复级别计算 $t$ 区间是恰当且与论文做法一致的；不应把 $1{,}000$ 局当作 $n=1{,}000$ 的独立重复来计算训练置信区间，也不应在 $30$ 次重复中挑选最好的一次作为结果报告（那会破坏置信区间的频率学含义）。我们报告全部 $30$ 次重复的均值与半宽，不做“挑最好种子”的操作；论文表 II 的“Best”指最佳学习率，而非 30 次重复中的最佳种子，二者不可混淆（见下节）。此外，为便于 Web UI 的自动模式与演示，\texttt{src/training/campaign.py} 会把每个方法 $30$ 次重复中最终胜率最高（并列时取总分更高者）的 run 的最终 checkpoint 复制为 \path{outputs/checkpoints/} 下的 \path{td-afterstate.npz} 等文件（\texttt{promote\_best}）；该择优仅用于推理与展示，\textbf{不参与}本复现报告中的统计结果——所有报告指标仍是全部 $30$ 次重复的均值与半宽（本文表 \ref{tab:paper-ref} 仅列论文参考值），而非最佳 run 的成绩。
+需要注意统计对象：式 \eqref{eq:ci} 刻画的是\textbf{训练随机性}导致的 $30$ 次重复之间的波动，而不是单次 $1{,}000$ 局评估内的二项抽样波动。每次重复用 $1{,}000$ 局评估来降低评估噪声（对胜率，单次评估的标准误最大约 $0.5/\sqrt{1000}\approx0.016$，但在 $30$ 次重复上平均后，重复间均值的不确定度由 $s_x/\sqrt{30}$ 刻画；$s_x$ 本身已包含训练随机性与评估噪声），因此按重复级别计算 $t$ 区间是恰当且与论文做法一致的；不应把 $1{,}000$ 局当作 $n=1{,}000$ 的独立重复来计算训练置信区间，也不应在 $30$ 次重复中挑选最好的一次作为结果报告（那会破坏置信区间的频率学含义）。我们报告全部 $30$ 次重复的均值与半宽，不做“挑最好种子”的操作；论文表 II 的“Best”指最佳学习率，而非 30 次重复中的最佳种子，二者不可混淆（见下节）。此外，为便于 Web UI 的自动模式与演示，\texttt{src/reproduce/training/campaign.py} 会把每个方法 $30$ 次重复中最终胜率最高（并列时取总分更高者）的 run 的最终 checkpoint 复制为 \path{outputs/checkpoints/reproduce/} 下的 \path{td-afterstate.npz} 等文件（\texttt{promote\_best}）；该择优仅用于推理与展示，\textbf{不参与}本复现报告中的统计结果——所有报告指标仍是全部 $30$ 次重复的均值与半宽（本文表 \ref{tab:paper-ref} 仅列论文参考值），而非最佳 run 的成绩。
 
 \subsection{与论文表格的对应及为何没有“Best”列}
 \label{sec:protocol:best}
@@ -1021,7 +1021,7 @@ TD-afterstate & $0.9062\pm0.0051$ & $51320.93\pm358.42$ & $0.9062\pm0.0051$（$0
 \subsection{学习曲线的评估协议}
 \label{sec:protocol:curves}
 
-除训练结束后的 $1{,}000$ 局最终评估外，为绘制“胜率 / 总分随训练局数变化”的学习曲线，本复现按 \texttt{config.py} 在训练过程中进行诊断性评估：每训练 $25{,}000$ 局（从 $25{,}000$ 到 $475{,}000$，步长 $25{,}000$）用当前网络在 $200$ 局全新对局上贪心评估一次；训练到 $500{,}000$ 局时执行 $1{,}000$ 局最终评估，并把该最终评估作为学习曲线的末点。因此学习曲线共 $20$ 个评估点（$25{,}000$ 至 $500{,}000$，间隔 $25{,}000$）：前 $19$ 个点为 $200$ 局诊断评估（使用独立随机流，种子为 $\mathrm{seed}_r+1{,}000{,}004$ 并跨评估点连续推进），末点为 $1{,}000$ 局最终评估（种子 $\mathrm{seed}_r+1{,}000{,}003$）。诊断评估的对局数少、噪声大于最终评估，且\textbf{不参与}报告中的最终指标；其作用是展示学习趋势，与论文图 9 的三条学习率曲线及图 11 的学习过程分析相对应。每个 run 的逐点评估写入 \path{outputs/logs/training/} 下的 CSV/JSON 日志；\path{scripts/reproduce.sh} 聚合得到 \path{summary.json} 与 \path{learning_curves.csv}；\path{scripts/plot_results.sh} 据 $30$ 次重复的均值（及可选误差带）绘制学习曲线，具体图件见报告与 \texttt{README.md}。
+除训练结束后的 $1{,}000$ 局最终评估外，为绘制“胜率 / 总分随训练局数变化”的学习曲线，本复现按 \path{configs/reproduce/} 的 resolved 配置在训练过程中进行诊断性评估：每训练 $25{,}000$ 局（从 $25{,}000$ 到 $475{,}000$，步长 $25{,}000$）用当前网络在 $200$ 局全新对局上贪心评估一次；训练到 $500{,}000$ 局时执行 $1{,}000$ 局最终评估，并把该最终评估作为学习曲线的末点。因此学习曲线共 $20$ 个评估点（$25{,}000$ 至 $500{,}000$，间隔 $25{,}000$）：前 $19$ 个点为 $200$ 局诊断评估（使用独立随机流，种子为 $\mathrm{seed}_r+1{,}000{,}004$ 并跨评估点连续推进），末点为 $1{,}000$ 局最终评估（种子 $\mathrm{seed}_r+1{,}000{,}003$）。诊断评估的对局数少、噪声大于最终评估，且\textbf{不参与}报告中的最终指标；其作用是展示学习趋势，与论文图 9 的三条学习率曲线及图 11 的学习过程分析相对应。每个 run 的逐点评估写入 \path{outputs/logs/reproduce/training/} 下的 CSV/JSON 日志；\path{scripts/reproduce.sh} 聚合得到 \path{summary.json} 与 \path{learning_curves.csv}；\path{scripts/plot_results.sh} 据 $30$ 次重复的均值（及可选误差带）绘制学习曲线，具体图件见报告与 \texttt{README.md}。
 
 % =============================================================================
 \section{实现映射与复现一致性}
@@ -1047,26 +1047,26 @@ TD-afterstate & $0.9062\pm0.0051$ & $51320.93\pm358.42$ & $0.9062\pm0.0051$（$0
 数学对象 / 协议 & 代码组件 & 说明 \\
 \midrule
 游戏规则、状态、$T,R$、随机落子、终止判定与环境适配 &
-\path{GAME/game2048.py}（\texttt{Action}、\texttt{Board}、\texttt{Game2048}）；\path{src/envs/game2048_env.py}（\texttt{Game2048Env}、\texttt{StepOutcome}） &
+\path{GAME/game2048.py}（\texttt{Action}、\texttt{Board}、\texttt{Game2048}）；\path{src/common/envs/game2048_env.py}（\texttt{Game2048Env}、\texttt{StepOutcome}） &
 游戏本体纯 Python、不依赖 \texttt{src/}；\texttt{Board.afterstate} 实现 $T,R$，\texttt{possible\_next\_states} 给出 $2e(s')$ 个后继及概率；\texttt{Game2048Env} 惰性导入 \texttt{GAME.game2048}，只读视图 \texttt{from\_board} 供 UI 策略选择；独立游戏与 Web UI 见 \path{GAME/server.py}、\path{GAME/run.py}、\path{GAME/static/} \\
 17 元组布局、编码、地址、$f(s)$、LUT 权重与更新；Q-learning 四网络 &
-\path{src/models/ntuple.py}（\texttt{TupleLayout}、\texttt{NTupleNetwork}）；\path{src/models/q_functions.py}（\texttt{QValueFunctions}）；\path{src/models/serialization.py} &
+\path{src/reproduce/models/ntuple.py}（\texttt{TupleLayout}、\texttt{NTupleNetwork}）；\path{src/reproduce/models/q_functions.py}（\texttt{QValueFunctions}）；\path{src/reproduce/models/serialization.py} &
 \texttt{config.TUPLE\_CELLS} 定义 17 个元组；权重形状 $(17,50625)$ 与 $(4,17,50625)$；\texttt{evaluate} 计算 $f$，\texttt{value\_and\_update} 按式 \eqref{eq:lut-update} 对每个命中表项加 $\alpha(y-f(x))$，Q-learning 仅更新被选动作网络；\texttt{npz} 检查点含元数据 \\
 三种动作评估 $\Eval(s,a)$ 与贪心策略 &
-\path{src/agents/ntuple_agent.py}（\texttt{NtupleAgent}，\texttt{mode} 取 \texttt{afterstate}/\texttt{state}/\texttt{q}） &
+\path{src/reproduce/agents/ntuple_agent.py}（\texttt{NtupleAgent}，\texttt{mode} 取 \texttt{afterstate}/\texttt{state}/\texttt{q}） &
 按论文图 4--6 实现三种 $\Eval$；动作按规范顺序 $\mathrm{U},\mathrm{R},\mathrm{D},\mathrm{L}$ 以严格大于取首个最大；评估与 UI 策略复用同一实现 \\
 三种参考 TD 学习器 &
-\path{src/agents/td.py}（\texttt{QLearner}、\texttt{TDStateLearner}、\texttt{TDAfterstateLearner}，继承 \texttt{TDLearner}） &
+\path{src/reproduce/agents/td.py}（\texttt{QLearner}、\texttt{TDStateLearner}、\texttt{TDAfterstateLearner}，继承 \texttt{TDLearner}） &
 逐公式实现单步更新 \texttt{learn\_transition} 与在线对局 \texttt{play\_episode}；作为纯 Python 参考后端与单元测试的语义锚点 \\
 Numba 加速内核与训练/评估/统计 &
-\path{src/training/kernels.py}、\path{src/training/tables.py}、\path{src/training/trainer.py}（\texttt{FastTrainer}）、\path{src/training/campaign.py}、\path{src/training/reference_trainer.py}、\path{src/utils/evaluation.py}、\path{src/utils/metrics.py} &
+\path{src/reproduce/training/kernels.py}、\path{src/reproduce/training/tables.py}、\path{src/reproduce/training/trainer.py}（\texttt{FastTrainer}）、\path{src/reproduce/training/campaign.py}、\path{src/reproduce/training/reference_trainer.py}、\path{src/reproduce/utils/evaluation.py}、\path{src/reproduce/utils/metrics.py} &
 $4\times4$ 棋盘压缩为 \texttt{uint64}（16 个 4-bit 指数）；SplitMix64 随机流；批量对局内核（TD-state 终止后继取 $V=0$，附录 \ref{app:tdstate-expand}）；\texttt{FastTrainer} 负责训练/曲线评估/最终评估/缓存/CPU 计时；\texttt{campaign.py} 汇总 30 次重复的均值与 95\% CI 半宽（$t_{0.975,29}=2.0452$）、学习曲线并 promote \\
 入口、脚本、配置与 UI 接入 &
-\path{main/train.py}、\path{main/reproduce.py}、\path{main/evaluate.py}、\path{main/play.py}、\path{main/test.py}；\texttt{scripts/}（\path{reproduce.sh}、\path{train.sh}、\path{evaluate.sh}、\path{plot_results.sh}、\path{test.sh}、\path{play.sh}）；\path{src/serving/policy_provider.py}（\texttt{RLModelProvider}）；\path{config.py} &
-\path{scripts/reproduce.sh} 一键完成 30 runs $\times$ 3 算法并行训练（断点续训）、汇总与 promote；\path{main/play.py} 通过 \texttt{RLModelProvider} 把模型注入 \texttt{GAME} 服务器；\path{config.py} 是超参数、17 元组布局、种子与路径的单一来源；\path{README.md} 给出命令与参数修改方式 \\
+\path{main/train.py}、\path{main/reproduce.py}、\path{main/evaluate.py}、\path{main/play.py}、\path{main/test.py}；\texttt{scripts/}（\path{reproduce.sh}、\path{train.sh}、\path{evaluate.sh}、\path{plot_results.sh}、\path{test.sh}、\path{play.sh}）；\path{src/reproduce/serving/policy_provider.py}（\texttt{RLModelProvider}）；\path{configs/reproduce/}、\path{src/reproduce/config.py} &
+\path{scripts/reproduce.sh} 一键完成 30 runs $\times$ 3 算法并行训练（断点续训）、汇总与 promote；\path{main/play.py} 通过 \texttt{UnifiedModelProvider}（\path{src/integration/model_registry.py} 的五模型注册表）把模型注入 \texttt{GAME} 服务器；\path{configs/reproduce/} 是超参数、17 元组布局与种子的单一来源，\path{src/reproduce/config.py} 保留路径、布局推导与辅助函数；\path{README.md} 给出命令与参数修改方式 \\
 测试、日志、图件与报告 &
-\texttt{tests/}（\path{test_agents.py}、\path{test_env.py}、\path{test_models.py}、\path{test_training.py}、\path{reference_slow.py}、\path{tests/report/}）、\path{GAME/tests/}、\path{outputs/} &
-内核与慢速参考实现 \path{reference_slow.py} 的整局/权重精确对照、与 \texttt{GAME} 规则及 \texttt{NtupleAgent} 动作选择对照、训练器端到端测试；日志位于 \path{outputs/logs/training/}（逐 run CSV/JSON、\path{summary.json}、\path{learning_curves.csv}）；图件与报告位于 \path{outputs/figures/}、\path{outputs/reports/reproduce/reproduce.tex} \\
+\path{tests/reproduce/}（\path{test_agents.py}、\path{test_env.py}、\path{test_models.py}、\path{test_training.py}、\path{reference_slow.py}）、\path{tests/report/}、\path{tests/deep_rl/}、\path{tests/integration/}、\path{GAME/tests/}、\path{outputs/} &
+内核与慢速参考实现 \path{tests/reproduce/reference_slow.py} 的整局/权重精确对照、与 \texttt{GAME} 规则及 \texttt{NtupleAgent} 动作选择对照、训练器端到端测试；日志位于 \path{outputs/logs/reproduce/training/}（逐 run CSV/JSON、\path{summary.json}、\path{learning_curves.csv}）；图件与报告位于 \path{outputs/figures/reproduce/}、\path{outputs/reports/reproduce/reproduce.tex} \\
 \bottomrule
 \end{tabularx}
 \end{table}
@@ -1105,28 +1105,28 @@ n 元组结构 & \path{NTuple.java}（地址大端、LUT）、\path{NTuples.java
 \label{sec:impl:numeric}
 
 \paragraph{位压缩与 Numba 内核。}
-为在可接受时间内完成 $3\times30\times500{,}000=4.5\times10^7$ 局训练，本复现的核心对局与在线更新由 Numba \texttt{@njit(cache=True)} 内核实现（\path{src/training/kernels.py}）：$4\times4$ 棋盘的 $16$ 个指数每个占 $4$ bit，压缩为一个 \texttt{uint64}；行、列移动与合并预计算为查找表（\path{src/training/tables.py}）；随机落子与随机方块类型由 SplitMix64 流生成（在空单元中按行优先等概率选取，并以 $p_4=0.1$ 放 $4$）；训练以 $5{,}000$ 局为一批（\texttt{TRAIN\_CHUNK\_GAMES}）调用内核，便于中断与续训。内核在语义上严格对应算法 \ref{alg:q}--\ref{alg:tdafter}：例如 TD-state 内核利用附录 \ref{app:tdstate-expand} 的代数展开，直接由 afterstate 的基权重与空单元差分计算 $\sum_{s''}P(s'')V(s'')$，并对 $e(s')=1$ 时的终止后继显式取 $V=0$；Q-learning 内核缓存当前状态的四个动作值，并在更新被选动作网络后按增量同步缓存；TD-afterstate 内核在当前 afterstate 上计算目标，并以“下一 afterstate 贪心评估”为自举。
+为在可接受时间内完成 $3\times30\times500{,}000=4.5\times10^7$ 局训练，本复现的核心对局与在线更新由 Numba \texttt{@njit(cache=True)} 内核实现（\path{src/reproduce/training/kernels.py}）：$4\times4$ 棋盘的 $16$ 个指数每个占 $4$ bit，压缩为一个 \texttt{uint64}；行、列移动与合并预计算为查找表（\path{src/reproduce/training/tables.py}）；随机落子与随机方块类型由 SplitMix64 流生成（在空单元中按行优先等概率选取，并以 $p_4=0.1$ 放 $4$）；训练以 $5{,}000$ 局为一批（\texttt{TRAIN\_CHUNK\_GAMES}）调用内核，便于中断与续训。内核在语义上严格对应算法 \ref{alg:q}--\ref{alg:tdafter}：例如 TD-state 内核利用附录 \ref{app:tdstate-expand} 的代数展开，直接由 afterstate 的基权重与空单元差分计算 $\sum_{s''}P(s'')V(s'')$，并对 $e(s')=1$ 时的终止后继显式取 $V=0$；Q-learning 内核缓存当前状态的四个动作值，并在更新被选动作网络后按增量同步缓存；TD-afterstate 内核在当前 afterstate 上计算目标，并以“下一 afterstate 贪心评估”为自举。
 
 \paragraph{双实现与正确性验证。}
-本复现保留两套实现：Numba 快速内核（\path{src/training/kernels.py}，正式实验使用）与纯 Python 参考实现（\path{src/agents/td.py}、\path{src/models/}、\path{src/envs/}，语义锚点）；\path{tests/reference_slow.py} 是逐行直译论文算法的慢速参考实现，使用相同的 SplitMix64 流与相同的贪心 tie-break。\path{tests/test_training.py} 验证：(i) 行/列移动、奖励与终局判定与 \path{GAME/game2048.py} 在随机棋盘上逐动作一致；(ii) Numba 内核与慢速参考实现在随机初始权重下整局训练的每一步走法、得分、最大方块与最终 $860{,}625$ 维权重完全一致（浮点误差 $<10^{-11}$），并含 TD-state 终止后继取 $V=0$ 的专项回归；(iii) 快速内核与 \texttt{NTupleNetwork}/\texttt{QValueFunctions}/\texttt{NtupleAgent} 的网络值与贪心动作一致；(iv) 训练器端到端（日志、\texttt{npz}、断点续训、promote）与 UI 模型注入。\path{tests/test_agents.py} 覆盖三种 $\Eval$ 模式（含 TD-state 终止后继 $V=0$）、贪心并列规则与三个参考学习器的单步更新/权重增量；\path{tests/test_models.py}、\path{tests/test_env.py} 与 \path{GAME/tests/} 另覆盖 n 元组地址/更新、环境适配与游戏规则。需要说明：Numba 后端与高层纯 Python 后端（\path{src/agents/} 经 \path{src/utils/evaluation.py}）的随机数实现不同，跨后端的整局对局与评估流只在统计意义上等价（慢速参考 \path{reference_slow.py} 与内核共享 SplitMix64 流，用于逐位对照；正式实验统一使用 Numba 后端），因此不声称跨后端的评估种子逐局相同。
+本复现保留两套实现：Numba 快速内核（\path{src/reproduce/training/kernels.py}，正式实验使用）与纯 Python 参考实现（\path{src/reproduce/agents/td.py}、\path{src/reproduce/models/}、\path{src/common/envs/}，语义锚点）；\path{tests/reproduce/reference_slow.py} 是逐行直译论文算法的慢速参考实现，使用相同的 SplitMix64 流与相同的贪心 tie-break。\path{tests/reproduce/test_training.py} 验证：(i) 行/列移动、奖励与终局判定与 \path{GAME/game2048.py} 在随机棋盘上逐动作一致；(ii) Numba 内核与慢速参考实现在随机初始权重下整局训练的每一步走法、得分、最大方块与最终 $860{,}625$ 维权重完全一致（浮点误差 $<10^{-11}$），并含 TD-state 终止后继取 $V=0$ 的专项回归；(iii) 快速内核与 \texttt{NTupleNetwork}/\texttt{QValueFunctions}/\texttt{NtupleAgent} 的网络值与贪心动作一致；(iv) 训练器端到端（日志、\texttt{npz}、断点续训、promote）与 UI 模型注入。\path{tests/reproduce/test_agents.py} 覆盖三种 $\Eval$ 模式（含 TD-state 终止后继 $V=0$）、贪心并列规则与三个参考学习器的单步更新/权重增量；\path{tests/reproduce/test_models.py}、\path{tests/reproduce/test_env.py} 与 \path{GAME/tests/} 另覆盖 n 元组地址/更新、环境适配与游戏规则。需要说明：Numba 后端与高层纯 Python 后端（\path{src/reproduce/agents/} 经 \path{src/reproduce/utils/evaluation.py}）的随机数实现不同，跨后端的整局对局与评估流只在统计意义上等价（慢速参考 \path{tests/reproduce/reference_slow.py} 与内核共享 SplitMix64 流，用于逐位对照；正式实验统一使用 Numba 后端），因此不声称跨后端的评估种子逐局相同。
 
 \paragraph{随机性、种子与可复现性。}
-每次独立重复使用 \texttt{config.py} 生成的训练种子：第 $r$ 个 run 的训练种子为 $\mathrm{seed}_r=\texttt{SEED\_BASE}+r$（\texttt{SEED\_BASE}=20240614）；最终评估使用种子 $\mathrm{seed}_r+1{,}000{,}003$ 的独立流（$1{,}000$ 局）；学习曲线评估使用 $\mathrm{seed}_r+1{,}000{,}004$ 起始的独立流（每点 $200$ 局，跨评估点连续推进）。同一 run 编号在三种方法间共享训练种子与最终评估种子，使方法间最终评估使用公共随机数、降低比较噪声；由于不同方法产生不同对局轨迹与不同步数，同一随机流在三种方法下会走出不同对局，这是预期行为——我们复现的是统计分布（均值与置信区间），而非与论文逐局对应的轨迹（论文未公布随机种子与逐局数据）。训练内核使用 SplitMix64 伪随机数发生器（状态保存在 \texttt{uint64} 中并经检查点保存，支持精确续训），\texttt{GAME} 引擎使用 Python \texttt{random.Random}；两者的抽样分布均严格对应式 \eqref{eq:tile} 与式 \eqref{eq:initial}。给定种子与配置，同一后端下的训练与评估结果可完全复现。
+每次独立重复使用 \path{configs/reproduce/} 的 \texttt{seed\_base} 生成的训练种子：第 $r$ 个 run 的训练种子为 $\mathrm{seed}_r=\texttt{SEED\_BASE}+r$（\texttt{SEED\_BASE}=20240614）；最终评估使用种子 $\mathrm{seed}_r+1{,}000{,}003$ 的独立流（$1{,}000$ 局）；学习曲线评估使用 $\mathrm{seed}_r+1{,}000{,}004$ 起始的独立流（每点 $200$ 局，跨评估点连续推进）。同一 run 编号在三种方法间共享训练种子与最终评估种子，使方法间最终评估使用公共随机数、降低比较噪声；由于不同方法产生不同对局轨迹与不同步数，同一随机流在三种方法下会走出不同对局，这是预期行为——我们复现的是统计分布（均值与置信区间），而非与论文逐局对应的轨迹（论文未公布随机种子与逐局数据）。训练内核使用 SplitMix64 伪随机数发生器（状态保存在 \texttt{uint64} 中并经检查点保存，支持精确续训），\texttt{GAME} 引擎使用 Python \texttt{random.Random}；两者的抽样分布均严格对应式 \eqref{eq:tile} 与式 \eqref{eq:initial}。给定种子与配置，同一后端下的训练与评估结果可完全复现。
 
 \paragraph{并列动作与顺序。}
 贪心选择在并列时取规范顺序 $\mathrm{U}(0),\mathrm{R}(1),\mathrm{D}(2),\mathrm{L}(3)$ 中靠前的动作（内核中按 $a=0,1,2,3$ 遍历并以严格大于更新最优值，等价于“首个最大值”）。这与参考 Java 的严格大于比较一致，只是动作枚举顺序规范化为 $\mathrm{U},\mathrm{R},\mathrm{D},\mathrm{L}$。零初始化下，这一细节决定最初几步的行为：Q-learning 四个动作值均为 $0$，故初始偏向首个合法动作；TD-state 与 TD-afterstate 的初始评估值为 $r$，故初始偏向即时奖励最大的动作。随着训练进行，权重非零，并列极少出现。
 
 \paragraph{数值精度与稳定性。}
-LUT 权重以 float64 存储与更新；$\alpha=0.0025$、$m\alpha=0.0425$；TD 目标为整数奖励加 $17$ 个权重之和，量级在 $10^0$--$10^5$ 之间，无溢出或下溢风险；实现中每次更新只改 $17$ 个表项，未命中表项保持原值（与论文一致），这保证了未访问模式保持 $0$、已访问模式累积更新。Q-learning 的四个网络权重总数为 $3{,}442{,}500$，内存约 $26.26\text{ MiB}$（float64）；单网络约 $6.57\text{ MiB}$。检查点以压缩 \texttt{.npz} 保存权重数组及元数据（算法、$\alpha$、训练局数、种子、元组布局、$c$、RNG 状态与评估历史等）：每个 run 的缓存位于 \path{outputs/checkpoints/cache/}（如 \path{td-afterstate_run00_latest.npz} 与 \path{..._final.npz}），可用于精确续训；每个方法经 promote 的最终模型为 \path{outputs/checkpoints/td-afterstate.npz} 形式，供评估与 Web UI 加载。
+LUT 权重以 float64 存储与更新；$\alpha=0.0025$、$m\alpha=0.0425$；TD 目标为整数奖励加 $17$ 个权重之和，量级在 $10^0$--$10^5$ 之间，无溢出或下溢风险；实现中每次更新只改 $17$ 个表项，未命中表项保持原值（与论文一致），这保证了未访问模式保持 $0$、已访问模式累积更新。Q-learning 的四个网络权重总数为 $3{,}442{,}500$，内存约 $26.26\text{ MiB}$（float64）；单网络约 $6.57\text{ MiB}$。检查点以压缩 \texttt{.npz} 保存权重数组及元数据（算法、$\alpha$、训练局数、种子、元组布局、$c$、RNG 状态与评估历史等）：每个 run 的缓存位于 \path{outputs/checkpoints/reproduce/cache/}（如 \path{td-afterstate_run00_latest.npz} 与 \path{..._final.npz}），可用于精确续训；每个方法经 promote 的最终模型为 \path{outputs/checkpoints/reproduce/td-afterstate.npz} 形式，供评估与 Web UI 加载。
 
 \subsection{关联文档}
 \label{sec:impl:docs}
 
 \begin{itemize}[leftmargin=2.2em,itemsep=1pt,topsep=2pt]
-  \item \textbf{复现报告}：\path{outputs/reports/reproduce/reproduce.tex} 与编译产物 \path{reproduce.pdf}——展示两项核心结果：(1) 对应论文表 II 的“算法—胜率—总分—CPU 时间”表格（$\alpha=0.0025$，$30$ 次重复均值 $\pm$ 95\% CI 半宽，无 Best 列）；(2) Q-learning、TD-state、TD-afterstate 的胜率与总分随训练局数（$\times1000$）变化的两幅学习曲线图。报告还给出与论文表 I/II 的对比与讨论；表格与图件由 \path{tests/report/table_results.py}、\path{tests/report/plot_results.py} 基于 \path{outputs/logs/training/summary.json} 与 \path{learning_curves.csv} 生成。
+  \item \textbf{复现报告}：\path{outputs/reports/reproduce/reproduce.tex} 与编译产物 \path{reproduce.pdf}——展示两项核心结果：(1) 对应论文表 II 的“算法—胜率—总分—CPU 时间”表格（$\alpha=0.0025$，$30$ 次重复均值 $\pm$ 95\% CI 半宽，无 Best 列）；(2) Q-learning、TD-state、TD-afterstate 的胜率与总分随训练局数（$\times1000$）变化的两幅学习曲线图。报告还给出与论文表 I/II 的对比与讨论；表格与图件由 \path{tests/report/table_results.py}、\path{tests/report/plot_results.py} 基于 \path{outputs/logs/reproduce/training/summary.json} 与 \path{learning_curves.csv} 生成。
   \item \textbf{README}：项目根目录 \path{README.md}——给出环境准备、一行命令速查（训练/复现/评估/绘图/测试/UI）、逐步复现流程、参数设置与修改位置，以及本机 Tectonic 编译命令。
   \item \textbf{本文}：\path{docs/reproduce/doc.tex} 与其编译产物 \path{docs/reproduce/doc.pdf}——完整的数学模型与实现映射（即本文）；复现报告可从报告目录用同一 Tectonic 命令编译。
-  \item \textbf{代码与数据}：\path{GAME/}（隔离的 2048 游戏与 Web UI）、\path{src/}（核心 RL 包：\path{envs/}、\path{models/}、\path{agents/}、\path{training/}、\path{utils/}、\path{serving/}）、\path{main/}（编排入口）、\path{scripts/}（一行命令脚本）、\path{outputs/checkpoints/}（promote 模型与 \path{cache/} 缓存）、\path{outputs/logs/training/}（逐 run CSV/JSON、\path{summary.json}、\path{learning_curves.csv}）、\path{outputs/figures/}（学习曲线与 UI 截图）、\path{outputs/reports/reproduce/}（报告）、\path{tests/} 与 \path{GAME/tests/}（单元测试、内核与参考实现对照、报告绘图脚本）。
+  \item \textbf{代码与数据}：\path{GAME/}（隔离的 2048 游戏与 Web UI）、\path{src/reproduce/}（2014 复现包：\path{models/}、\path{agents/}、\path{training/}、\path{utils/}、\path{serving/}）、\path{src/common/}（两侧共用的 2048 规则内核与通用环境协议 \path{envs/}）、\path{src/integration/}（五模型注册表与统一 provider）、\path{src/deep_rl/}（Deep RL 扩展）、\path{main/}（编排入口）、\path{scripts/}（一行命令脚本）、\path{configs/reproduce/}（resolved 配置）、\path{outputs/checkpoints/reproduce/}（promote 模型与 \path{cache/} 缓存）、\path{outputs/logs/reproduce/training/}（逐 run CSV/JSON、\path{summary.json}、\path{learning_curves.csv}）、\path{outputs/figures/reproduce/}（学习曲线）、\path{outputs/figures/ui/}（UI 截图）、\path{outputs/reports/reproduce/}（报告）、\path{tests/reproduce/} 与 \path{GAME/tests/}（单元测试、内核与参考实现对照、报告绘图脚本）。
 \end{itemize}
 
 % =============================================================================
@@ -1276,11 +1276,11 @@ TD-state 的动作评估需要计算
   -\frac1e\,\Delta_{\mathrm{term}}{},
 \end{aligned}
 \end{equation}
-其中 $\Delta_{\mathrm{term}}$ 是终止后继的修正项：当 $e(s')=1$ 且 $s'\oplus(i,2)$（或 $s'\oplus(i,4)$）终止时，该后继本应按 $f(s'\oplus(i,k))$ 计入上述展开，但按约定应取 $0$，故需从和中扣除 $0.9\,f(s'\oplus(i,2))$（或 $0.1\,f(s'\oplus(i,4))$）；当 $e(s')\ge2$ 时放置一个方块后仍至少有一个空单元，后继必非终止（命题 \ref{prop:terminal}），故 $\Delta_{\mathrm{term}}=0$。实现中（\path{src/training/kernels.py} 的 \texttt{\_td\_fill\_candidates}）先计算非终止展开对应的分子
+其中 $\Delta_{\mathrm{term}}$ 是终止后继的修正项：当 $e(s')=1$ 且 $s'\oplus(i,2)$（或 $s'\oplus(i,4)$）终止时，该后继本应按 $f(s'\oplus(i,k))$ 计入上述展开，但按约定应取 $0$，故需从和中扣除 $0.9\,f(s'\oplus(i,2))$（或 $0.1\,f(s'\oplus(i,4))$）；当 $e(s')\ge2$ 时放置一个方块后仍至少有一个空单元，后继必非终止（命题 \ref{prop:terminal}），故 $\Delta_{\mathrm{term}}=0$。实现中（\path{src/reproduce/training/kernels.py} 的 \texttt{\_td\_fill\_candidates}）先计算非终止展开对应的分子
 \[
   \mathrm{num}=e\,f(s')+0.9\sum_{i\in E(s')}\Delta^{(2)}_i+0.1\sum_{i\in E(s')}\Delta^{(4)}_i,
 \]
-其中 $\Delta^{(k)}_i=\sum_{t:i\in L_t}\bigl(\LUT_t[a_t+k\cdot15^{3-p(t,i)}]-\LUT_t[a_t]\bigr)$；若 $e(s')=1$ 且某个后继终止，则再减去该后继的 $0.9\,(f(s')+\Delta^{(2)}_i)$ 或 $0.1\,(f(s')+\Delta^{(4)}_i)$，最后除以 $e$。该计算只需求 $17$ 个基地址权重以及每个空单元所涉及的表项（每元组至多 $4$ 个位置、每位置两个增量），把最坏 $30\times17=510$ 次查表降为约 $17+17\times4\times2=153$ 次（且无需构造后继棋盘），与原式 \eqref{eq:tdstate-eval} 严格相等、不引入近似误差；终止后继修正由 \path{tests/test_training.py} 的专门测试覆盖。
+其中 $\Delta^{(k)}_i=\sum_{t:i\in L_t}\bigl(\LUT_t[a_t+k\cdot15^{3-p(t,i)}]-\LUT_t[a_t]\bigr)$；若 $e(s')=1$ 且某个后继终止，则再减去该后继的 $0.9\,(f(s')+\Delta^{(2)}_i)$ 或 $0.1\,(f(s')+\Delta^{(4)}_i)$，最后除以 $e$。该计算只需求 $17$ 个基地址权重以及每个空单元所涉及的表项（每元组至多 $4$ 个位置、每位置两个增量），把最坏 $30\times17=510$ 次查表降为约 $17+17\times4\times2=153$ 次（且无需构造后继棋盘），与原式 \eqref{eq:tdstate-eval} 严格相等、不引入近似误差；终止后继修正由 \path{tests/reproduce/test_training.py} 的专门测试覆盖。
 
 \subsection{初始状态分布与有效学习率}
 \label{app:initial}

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Render the Table II reproduction and cross-check the report's numbers.
 
-Reads ``outputs/logs/training/summary.json`` (written by ``main/reproduce.py``)
+Reads ``outputs/logs/reproduce/training/summary.json`` (written by ``main/reproduce.py``)
 and produces:
 
 * the paper-style Table II reproduction
@@ -40,8 +40,8 @@ PROJECT_ROOT = Path(__file__).resolve().parents[2]
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-import config  # noqa: E402
-from src.training.campaign import format_pm  # noqa: E402
+from src.reproduce import config  # noqa: E402
+from src.reproduce.training.campaign import format_pm  # noqa: E402
 from tests.report import common  # noqa: E402
 from tests.report.common import (  # noqa: E402
     ALGORITHM_LABELS,
@@ -673,7 +673,7 @@ def normalize_tex(text: str) -> str:
     for token in _TEX_DROP_TOKENS:
         result = result.replace(token, "")
     result = _TEX_PM_PATTERN.sub("±", result)
-    # src.training.campaign.format_pm writes "+/-" (ASCII), while LaTeX uses \pm.
+    # src.reproduce.training.campaign.format_pm writes "+/-" (ASCII), while LaTeX uses \pm.
     result = result.replace("+/-", "±")
     result = re.sub(r"\s+", "", result)
     return result

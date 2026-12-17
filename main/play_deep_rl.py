@@ -16,8 +16,7 @@ root: ``outputs/checkpoints/deep-rl`` under the project root).  A single
 
 Examples
 --------
-Activate the environment first (``pip install -r requirements.txt -r
-requirements-deep-rl.txt``), then run from the project root::
+Activate the environment first (``pip install -r requirements.txt``), then run from the project root::
 
     python main/play_deep_rl.py --port 8000
     python main/play_deep_rl.py --port 8000 --open-browser

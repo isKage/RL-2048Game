@@ -11,7 +11,7 @@
   e2e         -> full behavioral + a11y + reduced-motion + perf E2E (default)
   screenshots -> regenerate outputs/figures/ui/*.png (mock provider scenes)
   real        -> re-capture desktop-light/dark + auto-mode(+dark) with the real
-                 RLModelProvider (requires outputs/checkpoints/*.npz)
+  unified RL provider via main/play.py (requires outputs/checkpoints/reproduce/*.npz + deep-rl/*/final.pt)
 
 .EXAMPLE
   powershell -NoProfile -ExecutionPolicy Bypass -File GAME/tests/ui/run-e2e.ps1

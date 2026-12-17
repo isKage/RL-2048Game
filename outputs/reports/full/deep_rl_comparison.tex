@@ -34,8 +34,8 @@
 
 \textbf{2014 基线来源与未重训声明。}2014 基线唯一来源是项目已保存的复现数据；本脚本只以只读方式打开这些文件，未运行任何 2014 训练或评估命令，未修改、未移动、未重写基线日志、checkpoint、图或报告。所有 2014 数值（表格、曲线、CPU time）都直接读自以下文件：
 \begin{itemize}
-\item \path{outputs/logs/training/learning_curves.csv}（SHA-256 前 16 位 \texttt{98f10432d7b0987c}）：2014 三种方法 × 20 个点的 30-run 聚合学习曲线；读自文件，未重新计算或插值。
-\item \path{outputs/logs/training/summary.json}（SHA-256 前 16 位 \texttt{35493053c5628f08}）：30-run 最终指标（均值、95\% CI 半宽、CPU time）、\texttt{table.rows} 与 protocol。
+\item \path{outputs/logs/reproduce/training/learning_curves.csv}（SHA-256 前 16 位 \texttt{98f10432d7b0987c}）：2014 三种方法 × 20 个点的 30-run 聚合学习曲线；读自文件，未重新计算或插值。
+\item \path{outputs/logs/reproduce/training/summary.json}（SHA-256 前 16 位 \texttt{35493053c5628f08}）：30-run 最终指标（均值、95\% CI 半宽、CPU time）、\texttt{table.rows} 与 protocol。
 \item \path{outputs/reports/reproduce/reproduce.tex}（SHA-256 前 16 位 \texttt{604b80131c861d21}）：已冻结的 2014 复现报告；其 Table II 作为只读交叉校验对象。
 \end{itemize}
 \textbf{基线一致性校验（全部通过：49/49 项）}：reproduce.tex 的 Table II 中标签与数值共 12/12 个单元格与按 summary.json 的 algorithms 统计重新格式化的结果逐字符/数值一致；summary.json 的 table.rows 与 algorithms 统计 9/9 个数值单元格一致（0.4757 / 20394.8 / 191.1 等原始舍入与格式均保留）；learning\_curves.csv 与 summary.learning\_curves 对比 60 行 × 8 个字段，最大绝对差为 0；500k 末点与 algorithms 的均值/CI 半宽一致；protocol（30 runs、500,000 games、1,000 eval games、25k/200 曲线采样、alpha=0.0025、epsilon=0）一致。 任务开始前的审计快照 \path{outputs/logs/deep-rl/_audit/baseline_hashes.json} 中，\texttt{outputs/reports/reproduce/} 目录下 4 个文件的当前 SHA-256 全部与快照一致（4/4）；reproduce.tex 未被改动。
@@ -283,7 +283,7 @@ tectonic -X compile deep_rl_comparison.tex --keep-logs
 
 \textbf{本报告生成/读取的文件。}
 \begin{itemize}
-  \item 只读基线：\path{outputs/logs/training/learning_curves.csv}、\path{outputs/logs/training/summary.json}、\path{outputs/reports/reproduce/reproduce.tex}（及其 figures；未修改）。
+  \item 只读基线：\path{outputs/logs/reproduce/training/learning_curves.csv}、\path{outputs/logs/reproduce/training/summary.json}、\path{outputs/reports/reproduce/reproduce.tex}（及其 figures；未修改）。
   \item 只读新方法日志：\path{outputs/logs/deep-rl/} 下各方法目录中的 \path{training_progress.csv}、\path{evaluation_episodes.csv}、\path{run_summary.json}、\path{config_resolved.yaml}；以及 \path{outputs/checkpoints/deep-rl/} 下各方法目录中的 \path{final.pt}。
   \item 合并数据与校验：\path{outputs/logs/deep-rl/report/} 下的 \path{merged_curves.csv}、\path{merged_final_table.csv}、\path{baseline_crosscheck.json}、\path{comparison_manifest.json}、\path{evaluation_manifest.json}。
   \item 合并图：\path{outputs/figures/deep-rl/} 下的 \path{winning_rate_vs_training_games}（\texttt{.png} / \texttt{.pdf}）与 \path{mean_total_score_vs_training_games}（\texttt{.png} / \texttt{.pdf}）；报告内嵌矢量副本在 \path{outputs/reports/full/figures/}。

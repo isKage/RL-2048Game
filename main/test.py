@@ -3,7 +3,9 @@
 
 Two suites are executed:
 
-* ``tests/``      -- core RL package, fast trainer parity, CLI and reporting tests;
+* ``tests/``      -- all Python suites: reproduce tests (``tests/reproduce/``),
+  Deep RL tests (``tests/deep_rl/``), integration tests (``tests/integration/``) and
+  the report/plotting scripts (``tests/report/``);
 * ``GAME/tests/`` -- the isolated 2048 game engine and HTTP server tests.
 
 Examples
@@ -28,7 +30,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-import config  # noqa: E402
+from src.reproduce import config  # noqa: E402
 
 QUICK_ENV_VAR = "CLI_QUICK"
 
@@ -50,7 +52,18 @@ def _run_suite(label: str, start_dir: Path, pattern: str, env: dict[str, str], v
     if not start_dir.is_dir():
         print(f"warning: test directory not found, skipping: {start_dir}", flush=True)
         return True, 0.0, "skipped"
-    command = [sys.executable, "-m", "unittest", "discover", "-s", str(start_dir), "-p", pattern]
+    command = [
+        sys.executable,
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        str(start_dir),
+        "-t",
+        str(config.PROJECT_ROOT),
+        "-p",
+        pattern,
+    ]
     if verbose:
         command.append("-v")
     print(f"== {label} ==", flush=True)

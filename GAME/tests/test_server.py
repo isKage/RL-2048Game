@@ -214,6 +214,27 @@ class NormaliseModelTests(unittest.TestCase):
         self.assertIsNone(model["trained_games"])
         self.assertIsNone(model["win_rate"])
 
+    def test_group_and_availability_fields_pass_through(self) -> None:
+        model = _normalise_model(
+            {
+                "id": "fc_cnn_td_afterstate",
+                "name": "FC-CNN+TD-Afterstate",
+                "algorithm": "FC-CNN + TD-afterstate",
+                "group": "Deep RL",
+                "group_order": 1,
+                "available": False,
+                "error": "checkpoint missing: final.pt",
+            }
+        )
+        self.assertEqual(model["group"], "Deep RL")
+        self.assertEqual(model["group_order"], 1)
+        self.assertIs(model["available"], False)
+        self.assertEqual(model["error"], "checkpoint missing: final.pt")
+        # Legacy provider payloads omit the optional fields entirely.
+        legacy = _normalise_model({"id": "q"})
+        self.assertNotIn("available", legacy)
+        self.assertNotIn("group", legacy)
+
 
 # --------------------------------------------------------------------------- #
 # Manual-only server (standalone mode, no provider)
@@ -999,6 +1020,136 @@ class ProviderRobustnessTests(ServerTestCase):
         self.assertEqual(model["mean_score"], 18374.5)
         self.assertEqual(model["cpu_time_s"], 1234.5)
         self.assertEqual(model["note"], "checkpoint v3")
+
+
+
+# --------------------------------------------------------------------------- #
+# Per-model availability (unified provider: missing / failed checkpoints)
+# --------------------------------------------------------------------------- #
+
+
+class _AvailabilityProvider:
+    """Fake provider whose descriptors may carry ``available`` / ``error``."""
+
+    def __init__(self, models: list[dict[str, Any]]) -> None:
+        self.models = [dict(model) for model in models]
+        self.selected_calls: list[str] = []
+        self.selected: str | None = None
+
+    def list_models(self):
+        return [dict(model) for model in self.models]
+
+    def select_model(self, model_id: str):
+        self.selected_calls.append(model_id)
+        for model in self.models:
+            if model["id"] == model_id:
+                if model.get("available", True) is False:
+                    raise RuntimeError(f"model {model_id!r} is unavailable")
+                self.selected = model_id
+                return dict(model)
+        raise KeyError(model_id)
+
+    def choose_action(self, game):
+        return game.legal_actions()[0]
+
+
+class ModelAvailabilityTests(ServerTestCase):
+    def test_auto_selection_skips_unavailable_models(self) -> None:
+        provider = _AvailabilityProvider([
+            {
+                "id": "broken",
+                "name": "Broken",
+                "group": "Reproduce (2014)",
+                "group_order": 0,
+                "available": False,
+                "error": "checkpoint missing: broken.npz",
+            },
+            {"id": "ready", "name": "Ready", "group": "Deep RL", "group_order": 1},
+            {"id": "later", "name": "Later", "group": "Deep RL", "group_order": 1},
+        ])
+        server, base = self.start_server(provider=provider, seed=7)
+        data = self.get(base, "/api/models").json
+        self.assertTrue(data["available"])
+        self.assertEqual([m["id"] for m in data["models"]], ["broken", "ready", "later"])
+        self.assertEqual(data["selected"], "ready")
+        self.assertEqual(provider.selected_calls, ["ready"])
+        # The optional fields are preserved untouched for the UI.
+        self.assertIs(data["models"][0]["available"], False)
+        self.assertEqual(data["models"][0]["error"], "checkpoint missing: broken.npz")
+        self.assertEqual(data["models"][0]["group"], "Reproduce (2014)")
+        self.assertEqual(data["models"][0]["group_order"], 0)
+        self.assertNotIn("available", data["models"][1])
+        # A second poll keeps the same selection (no repeated select_model call).
+        self.assertEqual(self.get(base, "/api/models").json["selected"], "ready")
+        self.assertEqual(provider.selected_calls, ["ready"])
+
+    def test_all_unavailable_models_stay_listed_with_warning(self) -> None:
+        provider = _AvailabilityProvider([
+            {
+                "id": "broken1",
+                "name": "Broken 1",
+                "available": False,
+                "error": "checkpoint missing: a.npz",
+            },
+            {
+                "id": "broken2",
+                "name": "Broken 2",
+                "available": False,
+                "error": "load failed: corrupt file",
+            },
+        ])
+        server, base = self.start_server(provider=provider, seed=7)
+        res = self.get(base, "/api/models")
+        self.assertEqual(res.status, 200)
+        data = res.json
+        # available stays True so the UI renders the unavailable cards + reasons.
+        self.assertTrue(data["available"])
+        self.assertTrue(data["provider"])
+        self.assertEqual([m["id"] for m in data["models"]], ["broken1", "broken2"])
+        self.assertEqual(data["models"][1]["error"], "load failed: corrupt file")
+        self.assertIsNone(data["selected"])
+        self.assertIn("no available models", data["warning"].lower())
+        self.assertEqual(provider.selected_calls, [])
+
+        res = self.post(base, "/api/select-model", {"model": "broken1"})
+        self.assertEqual(res.status, 409)
+        self.assertEqual(res.json["error"], "model_unavailable")
+        self.assertIn("checkpoint missing: a.npz", res.json["message"])
+        self.assertIsNone(res.json["selected"])
+
+        res = self.post(base, "/api/auto/step")
+        self.assertEqual(res.status, 409)
+        self.assertEqual(res.json["error"], "no_models")
+        self.assertIn("no available models", res.json["message"].lower())
+        self.assertIn("snapshot", res.json)
+        self.assertEqual(provider.selected_calls, [])
+
+        # Manual play is unaffected by unavailable models.
+        state = self.get(base, "/api/state").json
+        res = self.post(base, "/api/move", {"action": state["legal_actions"][0]})
+        self.assertEqual(res.status, 200)
+        self.assertEqual(res.json["moves"], 1)
+
+    def test_stale_selection_of_newly_unavailable_model_is_replaced(self) -> None:
+        provider = _AvailabilityProvider([
+            {"id": "a", "name": "A"},
+            {"id": "b", "name": "B"},
+        ])
+        server, base = self.start_server(provider=provider, seed=7)
+        self.assertEqual(self.get(base, "/api/models").json["selected"], "a")
+        provider.models[0]["available"] = False
+        provider.models[0]["error"] = "checkpoint deleted"
+        data = self.get(base, "/api/models").json
+        self.assertTrue(data["available"])
+        self.assertEqual(data["selected"], "b")
+        self.assertEqual(provider.selected_calls, ["a", "b"])
+        # Once the replacement also becomes unavailable: no silent fallback.
+        provider.models[1]["available"] = False
+        data = self.get(base, "/api/models").json
+        self.assertTrue(data["available"])
+        self.assertIsNone(data["selected"])
+        self.assertIn("no available models", data["warning"].lower())
+        self.assertEqual(provider.selected_calls, ["a", "b"])
 
 
 # --------------------------------------------------------------------------- #

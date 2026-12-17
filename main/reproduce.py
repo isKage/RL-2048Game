@@ -4,8 +4,8 @@
 By default this script runs every ``(algorithm, run)`` pair of the default
 protocol in parallel subprocesses (``--workers``), resuming any interrupted or
 pending run from its cache checkpoint, then aggregates the logs into
-``outputs/logs/training/summary.json`` + ``learning_curves.csv`` and promotes
-the best final checkpoint of each method to ``outputs/checkpoints/<alg>.npz``.
+``outputs/logs/reproduce/training/summary.json`` + ``learning_curves.csv`` and promotes
+the best final checkpoint of each method to ``outputs/checkpoints/reproduce/<alg>.npz``.
 
 Each training subprocess is simply ``main/train.py``; the campaign is therefore
 fully resumable: stopping it (Ctrl-C or crash) and re-running the same command
@@ -51,7 +51,7 @@ from typing import Any, Sequence
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-import config  # noqa: E402
+from src.reproduce import config  # noqa: E402
 
 
 # ---------------------------------------------------------------------------
@@ -76,7 +76,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--log-dir", type=Path, default=config.TRAIN_LOG_DIR, help="training log directory")
     parser.add_argument("--no-resume", dest="resume", action="store_false", help="ignore existing cache checkpoints and start every run from scratch")
     parser.add_argument("--skip-training", action="store_true", help="do not launch training; only aggregate existing logs")
-    parser.add_argument("--no-promote", dest="promote", action="store_false", help="do not copy the best final checkpoints to outputs/checkpoints/<algorithm>.npz")
+    parser.add_argument("--no-promote", dest="promote", action="store_false", help="do not copy the best final checkpoints to outputs/checkpoints/reproduce/<algorithm>.npz")
     parser.add_argument("--retries", type=int, default=1, help="number of automatic resume-retries for a failed run")
     parser.add_argument("--poll-seconds", type=float, default=2.0, help="scheduler poll interval")
     parser.add_argument("--dry-run", action="store_true", help="print the planned jobs and exit")
@@ -264,7 +264,7 @@ def run_campaign(args: argparse.Namespace) -> int:
     elif args.skip_training:
         print("skipping training (--skip-training); aggregating existing logs only.")
 
-    from src.training.campaign import aggregate_campaign
+    from src.reproduce.training.campaign import aggregate_campaign
 
     result = aggregate_campaign(
         log_dir=log_dir,

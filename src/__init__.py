@@ -1,12 +1,17 @@
-"""Core RL package for the 2048 n-tuple TD reproduction.
+"""Top-level package for the RL-2048Game project.
 
-Sub-packages:
-- ``src.models``   n-tuple networks and checkpoint (de)serialisation
-- ``src.envs``     2048 environment adapter around :mod:`GAME`
-- ``src.agents``   greedy agents and reference TD learners
-- ``src.training`` Numba-accelerated trainer used for the 500k-game experiments
-- ``src.utils``    metrics, evaluation and logging helpers
-- ``src.serving``  RL policy provider plugged into the GAME web UI
+Two independent experiment branches live side by side:
+
+- ``src.reproduce`` -- the original 2014 n-tuple TD reproduction (Q-Learning,
+  TD-State, TD-Afterstate): agents, models, env adapter usage, training,
+  evaluation, serving and utilities;
+- ``src.deep_rl`` -- the Deep RL extension (FC-CNN + Global Embedding,
+  TD-afterstate and Double DQN).
+
+``src.common`` holds only the algorithm-independent 2048 game rules and the
+generic environment protocol that both branches share (no algorithm, model or
+branch-specific state encoding).  ``src.integration`` is the thin model
+registry / loader / adapter layer used by the unified UI entry point.
 """
 
 __all__ = ["__version__"]

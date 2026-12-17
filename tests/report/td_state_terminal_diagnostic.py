@@ -26,8 +26,8 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 import numpy as np
 from numba import njit
-from src.training import kernels as K
-from src.training.tables import get_tables, zero_lut, zero_q_lut
+from src.reproduce.training import kernels as K
+from src.reproduce.training.tables import get_tables, zero_lut, zero_q_lut
 
 LUT_W = K.LUT_W
 NUM_TUPLES = K.NUM_TUPLES

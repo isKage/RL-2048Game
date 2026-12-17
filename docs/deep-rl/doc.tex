@@ -820,7 +820,7 @@ Winning rate 是「至少曾出现一个 $2048$ 方块的评估局所占比例�
 \subsection{数学对象到代码的映射}
 \label{sec:impl:mapping}
 
-表 \ref{tab:impl} 给出本文公式与实现文件的对应关系。除只读的 2014 内核与 GAME 引擎外，全部新增代码位于 \path{src/deep_rl/}，配置位于 \path{configs/deep_rl/}，入口位于 \path{main/}。规则计算没有在 Deep RL 中重写：\path{src/deep_rl/env_adapter.py} 的 \texttt{FastGameEnv} 与 \path{src/deep_rl/rollout.py} 直接调用 2014 的 Numba 内核（\path{src/training/kernels.py} 的 \texttt{apply\_move\_nb}、\texttt{add\_random\_tile\_nb}、\texttt{is\_terminal\_nb}、\texttt{max\_exponent}、\texttt{\_next\_rand} 与 \path{src/training/tables.py}），并且与 \path{GAME/game2048.py} 的实现交叉验证一致；训练不启动 UI、不导入 GUI。
+表 \ref{tab:impl} 给出本文公式与实现文件的对应关系。除只读的 2014 内核与 GAME 引擎外，全部新增代码位于 \path{src/deep_rl/}，配置位于 \path{configs/deep_rl/}，入口位于 \path{main/}。规则计算没有在 Deep RL 中重写：\path{src/deep_rl/env_adapter.py} 的 \texttt{FastGameEnv} 与 \path{src/deep_rl/rollout.py} 直接调用 2014 的 Numba 内核（\path{src/common/game_rules.py} 的 \texttt{apply\_move\_nb}、\texttt{add\_random\_tile\_nb}、\texttt{is\_terminal\_nb}、\texttt{max\_exponent}、\texttt{\_next\_rand} 与 \path{src/common/game_rules.py}），并且与 \path{GAME/game2048.py} 的实现交叉验证一致；训练不启动 UI、不导入 GUI。
 
 \begin{table}[H]
 \centering
@@ -833,7 +833,7 @@ Winning rate 是「至少曾出现一个 $2048$ 方块的评估局所占比例�
 \toprule
 数学对象 / 内容 & 文件 & 关键类 / 函数 \\
 \midrule
-状态/动作/观测/端口、规则适配 & \path{interfaces.py}、\path{env_adapter.py}；只读 \path{src/training/kernels.py} & \texttt{Action}、\texttt{BoardObservation}、\texttt{PlayerPort}、\texttt{FastGameEnv}、\texttt{legal\_mask\_nb}、\texttt{initial\_board\_nb} \\
+状态/动作/观测/端口、规则适配 & \path{interfaces.py}、\path{env_adapter.py}；只读 \path{src/common/game_rules.py} & \texttt{Action}、\texttt{BoardObservation}、\texttt{PlayerPort}、\texttt{FastGameEnv}、\texttt{legal\_mask\_nb}、\texttt{initial\_board\_nb} \\
 value / position one-hot & \path{encoding.py}；\path{rollout.py} & \texttt{value\_channels\_from\_exponents}、\texttt{position\_channels\_template}、\texttt{encode\_boards\_into} \\
 FC-CNN + Global Embedding、初始化 & \path{models/fc_cnn_global.py} & \texttt{FCCNNGlobal}、\texttt{initialize\_truncated\_normal}、\texttt{count\_parameters}、\texttt{architecture\_summary} \\
 TD-afterstate / DDQN 目标（参考实现） & \path{targets.py} & \texttt{td\_afterstate\_target/loss}、\texttt{double\_dqn\_target/loss}、\texttt{validate\_next\_legal\_mask}、\texttt{epsilon\_for\_env\_steps} \\

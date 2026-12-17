@@ -12,7 +12,7 @@ transition stream is emitted in a deterministic slot order and consumed FIFO by
 the trainer.
 
 The batched kernels here call the existing 2014 rule primitives
-(``src.training.kernels``) and never re-implement slide/merge/spawn logic.
+(``src.common.game_rules``) and never re-implement slide/merge/spawn logic.
 
 All env arrays live on the CPU; GPU inference is injected through small
 callables so that the rollout code itself is testable on CPU:
@@ -33,14 +33,14 @@ from typing import Any, Callable
 import numpy as np
 from numba import njit
 
-from src.training.kernels import (
+from src.common.game_rules import (
     _next_rand as _next_rand_nb,
     add_random_tile_nb,
     apply_move_nb,
+    get_game_tables as get_tables,
     is_terminal_nb,
     max_exponent,
 )
-from src.training.tables import get_tables
 
 from .env_adapter import TileOverflowError, initial_board_nb
 from .rng import mix_seed, seeds_for_evaluation, u64, uniform_unit_float, worker_stream_seeds

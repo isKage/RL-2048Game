@@ -1,6 +1,6 @@
 """Deterministic RNG primitives for the Deep RL experiments.
 
-The 2014 training/evaluation kernels use SplitMix64 (``src/training/kernels.py``).
+The 2014 training/evaluation kernels use SplitMix64 (``src/common/game_rules.py``).
 The Deep RL rollouts deliberately use the *same* generator so that the spawn
 behaviour of the new methods matches the existing 2014 protocol; this module
 provides the pure-Python reference (cross-checked against the Numba kernel in

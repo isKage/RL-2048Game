@@ -649,7 +649,7 @@ class DeepRLTrainerBase:
                 "One formal training run per method; 500,000 training games; 1,000-game greedy evaluation every 10,000 games.",
                 "Training-games counts are exact: a boundary drain freezes most slots and finishes exactly the remaining games at each 10k boundary.",
                 "CPU time is time.process_time() accumulated over training phases (excluding evaluation and checkpoint I/O); it does not include GPU kernel time. Wall-clock time is also reported.",
-                "The 2014 baseline was not re-trained; its three curves/table rows are read from outputs/logs/training and outputs/reports/reproduce.",
+                "The 2014 baseline was not re-trained; its three curves/table rows are read from outputs/logs/reproduce/training and outputs/reports/reproduce.",
                 "5 deterministic generator workers (SplitMix64 streams) each run games_per_worker concurrent game slots in lock-step for batched GPU inference.",
             ],
         }

@@ -2,8 +2,8 @@
 """Build the five-method comparison figures + full report.
 
 The 2014 baseline is **never re-trained or modified**: this script only reads
-``outputs/logs/training/learning_curves.csv``,
-``outputs/logs/training/summary.json`` and
+``outputs/logs/reproduce/training/learning_curves.csv``,
+``outputs/logs/reproduce/training/summary.json`` and
 ``outputs/reports/reproduce/reproduce.tex`` (the latter is cross-checked
 against the summary), loads the two new methods' logs, validates/recomputes
 their evaluation-game-level CIs, and writes:
@@ -59,7 +59,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--baseline-log-dir",
         default=None,
-        help="2014 baseline log directory (default: <project-root>/outputs/logs/training)",
+        help="2014 baseline log directory (default: <project-root>/outputs/logs/reproduce/training)",
     )
     parser.add_argument(
         "--reproduce-tex",

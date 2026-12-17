@@ -287,6 +287,16 @@ def _normalise_model(raw: Any, index: int = 0) -> dict[str, Any]:
     return data
 
 
+def _model_is_available(model: Mapping[str, Any]) -> bool:
+    """Whether a normalised model descriptor is selectable.
+
+    Providers may flag a registered checkpoint as unavailable (missing file /
+    failed load) with ``available: false`` plus an ``error`` reason.  Providers
+    that do not send the optional field keep the legacy behaviour (available).
+    """
+    return model.get("available", True) is not False
+
+
 # --------------------------------------------------------------------------- #
 # Application layer (game state + provider orchestration)
 # --------------------------------------------------------------------------- #
@@ -466,6 +476,15 @@ class GameApplication:
                 f"Unknown model {model_id!r}; available: {ids}",
                 {"models": models, "selected": self.selected_model_id},
             )
+        target = next(model for model in models if model["id"] == model_id)
+        if not _model_is_available(target):
+            reason = str(target.get("error") or "checkpoint missing or failed to load")
+            raise ApiError(
+                409,
+                "model_unavailable",
+                f"Model {model_id!r} is unavailable: {reason}",
+                {"models": models, "selected": self.selected_model_id, "model": target},
+            )
         try:
             info = provider.select_model(model_id)
         except Exception as exc:
@@ -481,15 +500,29 @@ class GameApplication:
     def _ensure_model_selected_locked(
         self, models: list[dict[str, Any]]
     ) -> tuple[str, dict[str, Any]]:
-        """Make sure a valid model is selected, auto-selecting the first one."""
+        """Make sure a valid, *available* model is selected.
+
+        Models flagged ``available: false`` are skipped: auto-selection picks the
+        first selectable entry, and if none is selectable an explicit 409
+        ``no_models`` error is raised instead of falling back to an unavailable
+        checkpoint.  A stale selection pointing at a now-unavailable model is
+        treated as "not selected".
+        """
         provider = self.provider
         assert provider is not None
-        ids = [model["id"] for model in models]
-        if self.selected_model_id in ids:
-            return self.selected_model_id, next(
-                model for model in models if model["id"] == self.selected_model_id
+        by_id = {model["id"]: model for model in models}
+        available_ids = [model["id"] for model in models if _model_is_available(model)]
+        if not available_ids:
+            self.selected_model_id = None
+            raise ApiError(
+                409,
+                "no_models",
+                "The policy provider exposes no available models.",
+                {"models": models, "selected": None},
             )
-        first = ids[0]
+        if self.selected_model_id in available_ids:
+            return self.selected_model_id, by_id[self.selected_model_id]
+        first = available_ids[0]
         try:
             info = provider.select_model(first)
         except Exception as exc:
@@ -499,7 +532,7 @@ class GameApplication:
             ) from exc
         self.selected_model_id = first
         self._merge_model_info(models, first, info)
-        return first, next(model for model in models if model["id"] == first)
+        return first, by_id[first]
 
     # -- snapshots ----------------------------------------------------------- #
 
@@ -566,9 +599,13 @@ class GameApplication:
                     "selected": None,
                     "message": "The policy provider exposes no models yet.",
                 }
-            ids = [model["id"] for model in models]
+            # `available` stays True whenever descriptors are listed (even if every
+            # one is unavailable) so the UI can render the cards + reasons.  Auto-
+            # selection only considers available models; with none selectable we
+            # report selected=None plus a warning instead of raising.
+            available_ids = [model["id"] for model in models if _model_is_available(model)]
             warning: str | None = None
-            if self.selected_model_id not in ids:
+            if self.selected_model_id not in available_ids:
                 try:
                     self._ensure_model_selected_locked(models)
                 except ApiError as exc:
@@ -684,7 +721,14 @@ class GameApplication:
                     "The policy provider exposes no models.",
                     {"snapshot": snapshot},
                 )
-            model_id, model = self._ensure_model_selected_locked(models)
+            try:
+                model_id, model = self._ensure_model_selected_locked(models)
+            except ApiError as exc:
+                if "snapshot" not in exc.extra:
+                    exc.extra["snapshot"] = snapshot
+                if "models" not in exc.extra:
+                    exc.extra["models"] = models
+                raise
             legal = self.game.legal_actions()
             if not legal:
                 self.game.over = True

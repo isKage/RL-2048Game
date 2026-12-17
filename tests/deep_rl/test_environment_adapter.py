@@ -1,7 +1,7 @@
 """Tests for the fast adapter around the existing 2014 game kernels.
 
 ``FastGameEnv`` must reproduce the exact rules of the standalone
-``GAME.game2048`` engine (and of ``src.envs.Game2048Env``) while using the
+``GAME.game2048`` engine (and of ``src.common.envs.Game2048Env``) while using the
 completed 2014 Numba primitives (``apply_move_nb``, ``add_random_tile_nb``,
 ``is_terminal_nb``, ``max_exponent``) and the SplitMix64 spawn stream.
 
@@ -64,15 +64,15 @@ from src.deep_rl.interfaces import (
 )
 from src.deep_rl.rng import splitmix64_next, u64, uniform_unit_float
 from src.deep_rl.targets import epsilon_for_env_steps
-from src.envs import Game2048Env
-from src.training.kernels import _next_rand as splitmix64_next_nb
-from src.training.kernels import (
+from src.common.envs import Game2048Env
+from src.common.game_rules import _next_rand as splitmix64_next_nb
+from src.common.game_rules import (
     add_random_tile_nb,
     apply_move_nb,
+    get_game_tables as get_tables,
     is_terminal_nb,
     max_exponent,
 )
-from src.training.tables import get_tables
 
 try:  # batched rollout module (being finished by the lead in parallel)
     from src.deep_rl import rollout as rollout_module

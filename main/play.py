@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
-"""Start the 2048 glassmorphism web UI with the trained RL models wired in.
+"""Start the unified 2048 web UI with all five trained RL models wired in.
 
 The game itself lives in ``GAME/`` and can run standalone (``python GAME/run.py``).
-Here we build a policy provider and inject it into the GAME server: by default
-:class:`src.serving.policy_provider.RLModelProvider` exposes the checkpoints in
-``outputs/checkpoints/*.npz`` to the UI, which lets you switch between manual
-play and auto mode (pick a trained model, drag the move-speed slider, switch
-models or modes at any time) without the GAME package importing anything from
-``src/``.  A custom provider (e.g. a new model you wrote) can be plugged in with
-``--provider package.module:attribute``; see README section "接入你自己的模型".
+This entry point builds the unified :class:`src.integration.adapters.UnifiedModelProvider`
+and injects it into the GAME server.  The provider exposes exactly the five
+completed models recorded in :mod:`src.integration.model_registry`, grouped in
+the UI as ``Reproduce (2014)`` (Q-Learning, TD-State, TD-Afterstate) and
+``Deep RL`` (FC-CNN+TD-Afterstate, FC-CNN+Double DQN).  You can switch between
+manual play and auto mode (pick a trained model, adjust the move-speed slider,
+pause/resume, switch models or modes at any time).  A custom provider can still
+be plugged in with ``--provider package.module:attribute``.
 
 Examples
 --------
@@ -17,8 +18,12 @@ Activate your environment first, then run from the project root::
     conda activate rl
     python main/play.py --port 8000
     python main/play.py --port 8000 --open-browser
-    python main/play.py --checkpoint-dir outputs/checkpoints --port 8090
+    python main/play.py --no-models --port 8000              # manual play only
     python main/play.py --provider my_package.provider:create_provider --port 8000
+
+The same entry point also works as a module from the project root::
+
+    python -m main.play --port 8000
 
 Equivalent wrappers: ``bash scripts/play.sh`` (macOS / Linux / Git Bash / WSL)
 or ``.\\scripts\\play.ps1`` (Windows PowerShell).
@@ -35,7 +40,7 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-import config  # noqa: E402
+from src.reproduce import config  # noqa: E402
 
 
 def _load_provider(spec: str) -> Any:
@@ -72,21 +77,96 @@ def _load_provider(spec: str) -> Any:
     return obj
 
 
+def _resolve_reproduce_checkpoint_dir(path: Path) -> Path:
+    """Accept the pre-migration ``outputs/checkpoints`` directory as an alias.
+
+    The three 2014 checkpoints now live in ``outputs/checkpoints/reproduce``.
+    If the caller passes the legacy root (no ``*.npz`` files directly inside,
+    but a ``reproduce/`` subdirectory exists), use that subdirectory.
+    """
+    candidate = Path(path)
+    try:
+        if candidate.is_dir():
+            top_level_npz = [p for p in candidate.iterdir() if p.is_file() and p.suffix.lower() == ".npz"]
+            legacy = candidate / "reproduce"
+            if not top_level_npz and legacy.is_dir():
+                return legacy
+    except OSError:
+        pass
+    return candidate
+
+
 def build_parser() -> argparse.ArgumentParser:
     defaults = config.PLAY_DEFAULTS
     parser = argparse.ArgumentParser(
-        description="Run the 2048 game web UI with trained RL models selectable in auto mode.",
+        description=(
+            "Run the 2048 game web UI with all five trained RL models selectable in auto mode "
+            "(Reproduce (2014) and Deep RL groups)."
+        ),
         formatter_class=argparse.ArgumentDefaultsHelpFormatter,
     )
     parser.add_argument("--host", default=defaults["host"], help="bind address")
     parser.add_argument("--port", type=int, default=defaults["port"], help="port (0 picks a free port)")
     parser.add_argument("--open-browser", action="store_true", help="open the UI in the default browser")
     parser.add_argument("--seed", type=int, default=None, help="initial game RNG seed (optional)")
-    parser.add_argument("--checkpoint-dir", type=Path, default=config.CHECKPOINT_DIR, help="directory scanned for trained *.npz models")
-    parser.add_argument("--provider", default=None, metavar="MODULE:ATTR", help="load a custom GAME PolicyProvider (callable or object) instead of scanning checkpoints; lets you plug in other models")
+    parser.add_argument(
+        "--checkpoint-dir",
+        type=Path,
+        default=None,
+        help=(
+            "override the reproduce checkpoint directory "
+            "(default: outputs/checkpoints/reproduce; the legacy outputs/checkpoints path "
+            "is mapped to its reproduce/ subdirectory)"
+        ),
+    )
+    parser.add_argument("--provider", default=None, metavar="MODULE:ATTR", help="load a custom GAME PolicyProvider (callable or object) instead of the unified registry provider")
+    parser.add_argument("--device", default="cpu", help="torch device for Deep RL inference ('cpu' is fastest to start and deterministic for UI play)")
     parser.add_argument("--no-models", action="store_true", help="start without RL models (manual play only)")
     parser.add_argument("--quiet", action="store_true", help="suppress HTTP request logs")
     return parser
+
+
+def _print_model_summary(provider: Any) -> None:
+    """Print the discovered models grouped by branch (plus unavailable reasons)."""
+    try:
+        models = provider.list_models()
+    except Exception as error:  # pragma: no cover - defensive wiring
+        print(f"warning: model discovery failed: {error}", file=sys.stderr)
+        return
+    available = [model for model in models if model.get("available", True)]
+    unavailable = [model for model in models if not model.get("available", True)]
+    if available:
+        parts: list[str] = []
+        for group in ("Reproduce (2014)", "Deep RL"):
+            names = [
+                str(model.get("name") or model.get("id"))
+                for model in available
+                if str(model.get("group") or "") == group
+            ]
+            if names:
+                parts.append(f"{group}: {', '.join(names)}")
+        rest = [
+            str(model.get("name") or model.get("id"))
+            for model in available
+            if str(model.get("group") or "") not in ("Reproduce (2014)", "Deep RL")
+        ]
+        if rest:
+            parts.append("Other: " + ", ".join(rest))
+        print("RL models available: " + " | ".join(parts))
+    else:
+        print("warning: no trained models found in the registry checkpoint locations")
+        print("         auto mode will be unavailable until a model is promoted, e.g.:")
+        print("           python main/train.py --algorithm td-afterstate --run 0 --promote")
+        print("           # or run the full experiment: python main/reproduce.py")
+    for model in unavailable:
+        print(
+            f"warning: model {model.get('id')!r} unavailable: {model.get('error', 'unknown reason')}",
+            file=sys.stderr,
+        )
+    for item in getattr(provider, "skipped", None) or []:  # pragma: no cover - diagnostics only
+        if isinstance(item, dict) and item.get("path") and item.get("reason"):
+            if not any(str(item.get("path", "")) == str(model.get("path", "")) for model in unavailable):
+                print(f"warning: skipped checkpoint {item.get('path')}: {item.get('reason')}", file=sys.stderr)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -112,37 +192,26 @@ def main(argv: list[str] | None = None) -> int:
             return 1
     elif not args.no_models:
         try:
-            from src.serving.policy_provider import RLModelProvider
+            from src.integration.adapters import UnifiedModelProvider
 
-            provider = RLModelProvider(checkpoint_dir=Path(args.checkpoint_dir))
-            provider_source = f"checkpoint directory: {Path(args.checkpoint_dir)}"
+            checkpoint_dir = (
+                _resolve_reproduce_checkpoint_dir(args.checkpoint_dir)
+                if args.checkpoint_dir is not None
+                else None
+            )
+            provider = UnifiedModelProvider(
+                device=str(args.device),
+                reproduce_checkpoint_dir=checkpoint_dir,
+            )
+            provider_source = "unified registry: Reproduce (2014) + Deep RL (five trained models)"
         except Exception as error:  # pragma: no cover - defensive wiring
             print(f"warning: RL models disabled ({error}); manual play still works.", file=sys.stderr)
             provider = None
 
     if provider is not None:
-        try:
-            models = provider.list_models()
-        except Exception as error:  # pragma: no cover - defensive wiring
-            models = []
-            print(f"warning: model discovery failed: {error}", file=sys.stderr)
-        names = ", ".join(str(model.get("name") or model.get("id")) for model in models)
-        if models:
-            print(f"RL models available: {names}")
-            if provider_source:
-                print(provider_source)
-        else:
-            if args.provider:
-                print(f"warning: custom provider {args.provider!r} returned no models;")
-                print("         auto mode will be unavailable; manual play still works.")
-            else:
-                print("warning: no trained models found in " + str(Path(args.checkpoint_dir)))
-                print("         auto mode will be unavailable until a model is promoted, e.g.:")
-                print("           python main/train.py --algorithm td-afterstate --run 0 --promote")
-                print("           # or run the full experiment: python main/reproduce.py")
-        if getattr(provider, "skipped", None):
-            for item in provider.skipped:  # pragma: no cover - diagnostics only
-                print(f"warning: skipped checkpoint {item.get('path')}: {item.get('reason')}", file=sys.stderr)
+        _print_model_summary(provider)
+        if provider_source:
+            print(provider_source)
 
     try:
         return int(

@@ -72,6 +72,20 @@ function modelGlyphInfo(model) {
   return { kind: "m", letter: (name.charAt(0) || "M").toUpperCase() };
 }
 
+const UNGROUPED_MODEL_GROUP = "其他模型";
+
+/** A provider may flag a registered checkpoint as unavailable (missing / load failure).
+ *  Providers that do not send the optional `available` field are treated as available. */
+function modelIsAvailable(model) {
+  return !model || model.available !== false;
+}
+
+function modelUnavailableReason(model) {
+  const raw = model ? model.error : "";
+  const text = typeof raw === "string" ? raw.trim() : "";
+  return text || "检查点缺失或加载失败";
+}
+
 class Game2048App {
   constructor() {
     this.api = new GameApi("");
@@ -100,6 +114,8 @@ class Game2048App {
     this.selectedModelId = null;
     this._modelsPromise = null;
     this.autoRunning = false;
+    this.autoPaused = false;
+    this.autoLoopActive = 0;
     this.autoToken = 0;
     this.autoInFlight = null;
     this._autoSleepCancel = null;
@@ -143,6 +159,7 @@ class Game2048App {
     this._applyPerfUI();
     this._applySpeedUI();
     this._updateModeChip();
+    this._syncAutoRunningUI();
     this._bindEvents();
     this._init().catch((error) => {
       console.warn("[2048] initialisation failed:", error);
@@ -197,6 +214,8 @@ class Game2048App {
       autoStatus: byId("auto-status"),
       autoStatusText: byId("auto-status-text"),
       autoStepCount: byId("auto-step-count"),
+      autoPauseBtn: byId("auto-pause-btn"),
+      autoPauseLabel: byId("auto-pause-label"),
       newGameBtn: byId("new-game-btn"),
       toast: byId("toast"),
       liveRegion: byId("live-region"),
@@ -400,6 +419,7 @@ class Game2048App {
     this.queuedAction = null;
     this.busy = false;
     this._autoError = null;
+    this.autoPaused = false;
     this.state = this._normalizeSnapshot(snapshot);
     this._winAcknowledged = Boolean(this.state.won);
     if (this.state.score > this.best) {
@@ -448,6 +468,7 @@ class Game2048App {
       this.board.nudge(outcome.action);
     }
     this.state = this._normalizeSnapshot(raw);
+    if (this.state.over) this.autoPaused = false; // a terminal board can never stay paused
     this._rollNumber(this.el.score, this.state.score, { duration: 420 });
     if (this.state.score > prevScore) {
       this._bump(this.el.scoreCard);
@@ -592,11 +613,50 @@ class Game2048App {
   _stopAuto() {
     this.autoToken += 1;
     this.autoRunning = false;
+    this.autoPaused = false;
     this._wakeAutoSleep();
     this._syncAutoRunningUI();
   }
 
+  /* User-controlled Pause/Resume.  Pausing invalidates the loop token (so a
+     sleeping loop wakes up and exits, and a late in-flight response is applied
+     but can never schedule another step); resuming starts exactly one fresh
+     loop from the same board/score/model without reloading anything. */
+  _pauseAuto() {
+    if (this.mode !== "auto" || !this.autoRunning || this.autoPaused) return;
+    if (!this.state || this.state.over || this.overlayOpen) return;
+    this.autoToken += 1;
+    this.autoRunning = false;
+    this._wakeAutoSleep();
+    this.autoPaused = true;
+    this._setAutoStatus("paused", "自动对弈已暂停", this._countText());
+    this._syncAutoRunningUI();
+    this._announce("自动对弈已暂停");
+  }
+
+  _resumeAuto() {
+    if (!this.autoPaused) return;
+    if (this.mode !== "auto" || !this.modelsAvailable || !this.selectedModelId
+      || !this.state || this.state.over || this.overlayOpen) {
+      this._stopAuto();
+      this._refreshAutoStatusDefault();
+      return;
+    }
+    const modelName = this._selectedModel()?.name || this.selectedModelId;
+    this._autoError = null;
+    this._setAutoStatus("running", `自动对弈中 · ${modelName}`, this._countText());
+    this._startAuto({ initialDelay: 0 }); // clears autoPaused and starts exactly one loop
+    this._syncAutoRunningUI();
+    this._announce("继续自动对弈");
+  }
+
+  _toggleAutoPause() {
+    if (this.autoPaused) this._resumeAuto();
+    else this._pauseAuto();
+  }
+
   async _autoLoop(token, initialDelay = 0) {
+    this.autoLoopActive += 1;
     try {
       if (initialDelay > 0) await this._autoSleep(initialDelay);
       while (token === this.autoToken && this.mode === "auto" && !this.overlayOpen && this.state && !this.state.over) {
@@ -616,6 +676,7 @@ class Game2048App {
         } catch (error) {
           if (token !== this.autoToken) return;
           this.autoRunning = false;
+          this.autoPaused = false;
           this._syncAutoRunningUI();
           if (error instanceof ApiError && error.code === "game_over") {
             const snap = error.payload && error.payload.snapshot;
@@ -669,6 +730,7 @@ class Game2048App {
         if (token === this.autoToken) await this._autoSleep(wait);
       }
     } finally {
+      this.autoLoopActive = Math.max(0, this.autoLoopActive - 1);
       if (token === this.autoToken) {
         this.autoRunning = false;
         this._syncAutoRunningUI();
@@ -735,9 +797,11 @@ class Game2048App {
     this.selectedModelId = null;
     this.modelsError = (error && error.message) || "模型列表加载失败";
     this.modelsWarning = null;
+    this.autoPaused = false;
     this._renderModels();
     this._refreshAutoControls();
     this._refreshAutoStatusDefault();
+    this._syncAutoRunningUI();
   }
 
   _applyModelsPayload(payload) {
@@ -748,14 +812,16 @@ class Game2048App {
     this.modelsAvailable = Boolean(data.available) && this.models.length > 0;
     this.modelsError = data.error || null;
     this.modelsWarning = data.warning || null;
-    const ids = new Set(this.models.map((model) => model.id));
-    this.selectedModelId = this.modelsAvailable && data.selected && ids.has(data.selected)
-      ? data.selected
-      : null;
+    // Never fall back to a different model: only accept the server-selected id
+    // when that card exists and is actually available (unavailable => no selection).
+    const selectedModel = this.models.find((model) => model.id === data.selected && modelIsAvailable(model));
+    this.selectedModelId = this.modelsAvailable && selectedModel ? selectedModel.id : null;
     this._autoError = null;
+    this.autoPaused = false;
     this._renderModels();
     this._refreshAutoControls();
     this._refreshAutoStatusDefault();
+    this._syncAutoRunningUI();
   }
 
   async _ensureModels({ force = false } = {}) {
@@ -804,9 +870,11 @@ class Game2048App {
       const ok = await this._ensureModels({ force: true });
       if (this.mode === "auto") {
         if (ok && this.selectedModelId && this.state && !this.state.over && !this.overlayOpen) {
+          this.autoPaused = false;
           this._setAutoStatus("running", `自动对弈中 · ${this._selectedModel()?.name || this.selectedModelId}`, this._countText());
           this._startAuto({ initialDelay: 120 });
         } else {
+          this.autoPaused = false;
           this._refreshAutoStatusDefault();
         }
       }
@@ -815,11 +883,14 @@ class Game2048App {
       this._refreshingModels = false;
       this.el.refreshModels.classList.remove("is-spinning");
       this.el.refreshModels.disabled = false;
+      this._syncAutoRunningUI();
     }
   }
 
   async _handleModelSelect(modelId) {
     if (!modelId || !this.modelsAvailable || this._modelSelecting) return;
+    const target = this.models.find((model) => model.id === modelId);
+    if (!target || !modelIsAvailable(target)) return; // unavailable cards are disabled: never fall back
     if (modelId === this.selectedModelId) return;
     this._modelSelecting = true;
     const hadFocus = this.el.modelArea.contains(document.activeElement);
@@ -829,7 +900,8 @@ class Game2048App {
     try {
       const payload = await this.api.selectModel(modelId);
       if (Array.isArray(payload.models) && payload.models.length) this.models = payload.models;
-      this.selectedModelId = payload.selected || modelId;
+      const selected = this.models.find((model) => model.id === (payload.selected || modelId));
+      this.selectedModelId = selected && modelIsAvailable(selected) ? selected.id : null;
       this.modelsWarning = null;
       this._autoError = null;
       this._renderModels();
@@ -839,6 +911,7 @@ class Game2048App {
         if (active) active.focus({ preventScroll: true });
       }
       if (this.mode === "auto") {
+        this.autoPaused = false; // switching model clears any user pause and resumes auto play
         const modelName = this._selectedModel()?.name || this.selectedModelId;
         if (this.autoRunning) {
           this._setAutoStatus("running", `自动对弈中 · ${modelName}`, this._countText());
@@ -853,7 +926,7 @@ class Game2048App {
     } catch (error) {
       this._renderModels();
       if (hadFocus) {
-        const active = findCard(this.selectedModelId) || this.el.modelArea.querySelector(".model-card");
+        const active = findCard(this.selectedModelId) || this.el.modelArea.querySelector(".model-card:not([disabled])");
         if (active) active.focus({ preventScroll: true });
       }
       const message = (error && error.message) || "未知错误";
@@ -864,6 +937,106 @@ class Game2048App {
     } finally {
       this._modelSelecting = false;
     }
+  }
+
+  _modelGroupPlan() {
+    const hasAnyGroup = this.models.some((model) => typeof model.group === "string" && model.group.trim() !== "");
+    if (!hasAnyGroup) return null;
+    const groups = new Map();
+    this.models.forEach((model, index) => {
+      const groupName = typeof model.group === "string" && model.group.trim()
+        ? model.group.trim()
+        : UNGROUPED_MODEL_GROUP;
+      let group = groups.get(groupName);
+      if (!group) {
+        group = { title: groupName, firstIndex: index, order: null, entries: [] };
+        groups.set(groupName, group);
+      }
+      group.entries.push({ model, index });
+      const rawOrder = model.group_order;
+      if (rawOrder !== null && rawOrder !== undefined && rawOrder !== "") {
+        const order = Number(rawOrder);
+        if (Number.isFinite(order)) {
+          group.order = group.order === null ? order : Math.min(group.order, order);
+        }
+      }
+    });
+    return Array.from(groups.values()).sort((a, b) => {
+      const aExplicit = a.order !== null;
+      const bExplicit = b.order !== null;
+      if (aExplicit && bExplicit && a.order !== b.order) return a.order - b.order;
+      if (aExplicit !== bExplicit) return aExplicit ? -1 : 1; // explicit group_order first
+      return a.firstIndex - b.firstIndex; // missing group_order -> first-appearance order
+    });
+  }
+
+  _modelCardHtml(model, { tabStop = false } = {}) {
+    const unavailable = !modelIsAvailable(model);
+    const reason = unavailable ? modelUnavailableReason(model) : "";
+    const glyph = modelGlyphInfo(model);
+    const checked = !unavailable && model.id === this.selectedModelId;
+    const subParts = [];
+    const normalizeLabel = (value) => String(value || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+    const nameText = model.name || model.id;
+    const groupText = typeof model.group === "string" ? model.group.trim() : "";
+    const algorithmText = model.algorithm_label || model.algorithm || "";
+    // Real providers expose `algorithm_label` (e.g. "TD-Afterstate"), which equals
+    // the display name and would be redundant; only show it when it adds info.
+    // Mock/legacy providers have no label, so their `algorithm` string is shown.
+    const hasAlgorithmLabel = Boolean(model.algorithm_label);
+    const algorithmIsDistinct = Boolean(algorithmText)
+      && (!hasAlgorithmLabel || normalizeLabel(algorithmText) !== normalizeLabel(nameText));
+    const games = formatGames(model.trained_games);
+    const evalGames = model.eval_games !== null && model.eval_games !== undefined && Number(model.eval_games) > 0
+      ? Number(model.eval_games)
+      : null;
+    const win = formatPercent(model.win_rate);
+    const score = model.mean_score !== null && model.mean_score !== undefined
+      ? `均分 ${formatCompact(model.mean_score)}`
+      : "";
+    let metric = "";
+    if (unavailable) {
+      subParts.push(reason);
+      metric = '<span class="model-metric"><span class="model-unavailable-tag">不可用</span></span>';
+    } else {
+      if (algorithmIsDistinct) subParts.push(algorithmText);
+      if (games) subParts.push(games);
+      if (evalGames !== null) subParts.push(`评估 ${formatCompact(evalGames)} 局`);
+      if (win || score) {
+        metric = `<span class="model-metric">${win ? `<span class="model-win">胜率 ${escapeHtml(win)}</span>` : ""}${score ? `<span class="model-score">${escapeHtml(score)}</span>` : ""}</span>`;
+      }
+    }
+    const labelParts = [];
+    if (groupText) labelParts.push(groupText);
+    labelParts.push(nameText);
+    if (unavailable) {
+      labelParts.push("不可用");
+      labelParts.push(reason);
+    } else {
+      if (algorithmIsDistinct) labelParts.push(algorithmText);
+      if (model.trained_games !== null && model.trained_games !== undefined) labelParts.push(`训练 ${formatInt(model.trained_games)} 局`);
+      if (evalGames !== null) labelParts.push(`评估 ${formatInt(evalGames)} 局`);
+      if (win) labelParts.push(`胜率 ${win}`);
+      if (model.mean_score !== null && model.mean_score !== undefined) labelParts.push(`平均得分 ${formatInt(Math.round(Number(model.mean_score)))}`);
+    }
+    const ariaLabel = `${labelParts.join("，")}${model.description ? `。${model.description}` : ""}`;
+    let title = model.description ? String(model.description) : "";
+    if (unavailable) title = title ? `${title} · 不可用：${reason}` : `不可用：${reason}`;
+    const titleAttr = title ? ` title="${escapeHtml(title)}"` : "";
+    const tabindex = unavailable ? "-1" : (tabStop ? "0" : "-1");
+    const disabledAttr = unavailable ? ' disabled aria-disabled="true" data-unavailable="true"' : "";
+    const classAttr = unavailable ? "model-card model-card--unavailable" : "model-card";
+    return [
+      `<button type="button" class="${classAttr}" role="radio" aria-checked="${checked}" data-model-id="${escapeHtml(model.id)}" tabindex="${tabindex}" aria-label="${escapeHtml(ariaLabel)}"${disabledAttr}${titleAttr}>`,
+      `  <span class="model-glyph" data-kind="${glyph.kind}" aria-hidden="true">${escapeHtml(glyph.letter)}</span>`,
+      '  <span class="model-info">',
+      `    <span class="model-name">${escapeHtml(nameText)}</span>`,
+      `    <span class="model-sub">${escapeHtml(subParts.join(" · ") || "RL 模型")}</span>`,
+      '  </span>',
+      `  ${metric}`,
+      '  <span class="model-radio" aria-hidden="true"></span>',
+      '</button>',
+    ].join("");
   }
 
   _renderModels() {
@@ -893,55 +1066,32 @@ class Game2048App {
       ].join("");
       return;
     }
-    const cards = this.models.map((model, index) => {
-      const glyph = modelGlyphInfo(model);
-      const checked = model.id === this.selectedModelId;
-      const subParts = [];
-      const normalizeLabel = (value) => String(value || "").toLowerCase().replace(/[^a-z0-9]/g, "");
-      const nameText = model.name || model.id;
-      const algorithmText = model.algorithm_label || model.algorithm || "";
-      // Real providers expose `algorithm_label` (e.g. "TD-Afterstate"), which equals
-      // the display name and would be redundant; only show it when it adds info.
-      // Mock/legacy providers have no label, so their `algorithm` string is shown.
-      const hasAlgorithmLabel = Boolean(model.algorithm_label);
-      const algorithmIsDistinct = Boolean(algorithmText)
-        && (!hasAlgorithmLabel || normalizeLabel(algorithmText) !== normalizeLabel(nameText));
-      if (algorithmIsDistinct) subParts.push(algorithmText);
-      const games = formatGames(model.trained_games);
-      if (games) subParts.push(games);
-      const evalGames = model.eval_games !== null && model.eval_games !== undefined && Number(model.eval_games) > 0
-        ? Number(model.eval_games)
-        : null;
-      if (evalGames !== null) subParts.push(`评估 ${formatCompact(evalGames)} 局`);
-      const win = formatPercent(model.win_rate);
-      const score = model.mean_score !== null && model.mean_score !== undefined
-        ? `均分 ${formatCompact(model.mean_score)}`
-        : "";
-      const metric = (win || score)
-        ? `<span class="model-metric">${win ? `<span class="model-win">胜率 ${escapeHtml(win)}</span>` : ""}${score ? `<span class="model-score">${escapeHtml(score)}</span>` : ""}</span>`
-        : "";
-      const labelParts = [nameText];
-      if (algorithmIsDistinct) labelParts.push(algorithmText);
-      if (model.trained_games !== null && model.trained_games !== undefined) labelParts.push(`训练 ${formatInt(model.trained_games)} 局`);
-      if (evalGames !== null) labelParts.push(`评估 ${formatInt(evalGames)} 局`);
-      if (win) labelParts.push(`胜率 ${win}`);
-      if (model.mean_score !== null && model.mean_score !== undefined) labelParts.push(`平均得分 ${formatInt(Math.round(Number(model.mean_score)))}`);
-      const ariaLabel = `${labelParts.join("，")}${model.description ? `。${model.description}` : ""}`;
-      const title = model.description ? ` title="${escapeHtml(model.description)}"` : "";
-      const tabindex = checked || (!this.selectedModelId && index === 0) ? "0" : "-1";
+    const groupPlan = this._modelGroupPlan();
+    const displayModels = groupPlan
+      ? groupPlan.flatMap((group) => group.entries.map((entry) => entry.model))
+      : this.models;
+    const selectedModel = displayModels.find((model) => model.id === this.selectedModelId && modelIsAvailable(model));
+    const tabStopModel = selectedModel || displayModels.find((model) => modelIsAvailable(model)) || null;
+    if (!groupPlan) {
+      const cards = this.models.map((model) => this._modelCardHtml(model, { tabStop: model === tabStopModel }));
+      area.innerHTML = `<div class="model-list" role="radiogroup" aria-label="RL 模型">${cards.join("")}</div>`;
+      return;
+    }
+    const sections = groupPlan.map((group, groupIndex) => {
+      const headingId = `model-group-title-${groupIndex}`;
+      const cards = group.entries
+        .map(({ model }) => this._modelCardHtml(model, { tabStop: model === tabStopModel }))
+        .join("");
       return [
-        `<button type="button" class="model-card" role="radio" aria-checked="${checked}" data-model-id="${escapeHtml(model.id)}" tabindex="${tabindex}" aria-label="${escapeHtml(ariaLabel)}"${title}>`,
-        `  <span class="model-glyph" data-kind="${glyph.kind}" aria-hidden="true">${escapeHtml(glyph.letter)}</span>`,
-        '  <span class="model-info">',
-        `    <span class="model-name">${escapeHtml(nameText)}</span>`,
-        `    <span class="model-sub">${escapeHtml(subParts.join(" · ") || "RL 模型")}</span>`,
-        '  </span>',
-        `  ${metric}`,
-        '  <span class="model-radio" aria-hidden="true"></span>',
-        '</button>',
+        `<div class="model-group" role="group" aria-labelledby="${headingId}" data-group="${escapeHtml(group.title)}">`,
+        `  <p class="model-group-title" id="${headingId}">${escapeHtml(group.title)}</p>`,
+        '  <div class="model-group-cards">',
+        cards,
+        '  </div>',
+        '</div>',
       ].join("");
-    });
-    area.innerHTML = `<div class="model-list" role="radiogroup" aria-label="RL 模型">${cards.join("")}</div>`;
+    }).join("");
+    area.innerHTML = `<div class="model-list model-list--grouped" role="radiogroup" aria-label="RL 模型">${sections}</div>`;
   }
 
   _refreshAutoControls() {
@@ -997,6 +1147,10 @@ class Game2048App {
       this._setAutoStatus("running", `自动对弈中 · ${this._selectedModel()?.name || this.selectedModelId}`, this._countText());
       return;
     }
+    if (this.autoPaused) {
+      this._setAutoStatus("paused", "自动对弈已暂停", this._countText());
+      return;
+    }
     this._setAutoStatus("paused", this.mode === "auto" ? "自动对弈已暂停" : "切换到自动模式后开始自动对弈", this._countText());
   }
 
@@ -1007,6 +1161,7 @@ class Game2048App {
       if (this.overlayOpen === "win") text = "自动 · 待继续";
       else if (this.state && this.state.over) text = "自动 · 已结束";
       else if (this.autoRunning) text = "自动 · 对弈中";
+      else if (this.autoPaused) text = "自动 · 已暂停";
       else text = "自动";
     }
     this.el.modeChipText.textContent = text;
@@ -1014,7 +1169,31 @@ class Game2048App {
 
   _syncAutoRunningUI() {
     this.el.app.dataset.autoRunning = String(Boolean(this.autoRunning));
+    this.el.app.dataset.autoPaused = String(Boolean(this.autoPaused));
+    this._updatePauseControl();
     this._updateModeChip();
+  }
+
+  /* The Pause/Resume button only exists in auto mode while the loop is running
+     or paused; manual play, game over, win waiting and error states hide it. */
+  _updatePauseControl() {
+    const btn = this.el.autoPauseBtn;
+    if (!btn) return;
+    const paused = Boolean(this.autoPaused);
+    const visible = this.mode === "auto"
+      && (this.autoRunning || paused)
+      && this.modelsAvailable
+      && Boolean(this.selectedModelId)
+      && Boolean(this.state)
+      && !this.state.over
+      && !this.overlayOpen;
+    btn.hidden = !visible;
+    btn.disabled = !visible;
+    btn.dataset.paused = String(paused);
+    this.el.autoPauseLabel.textContent = paused ? "继续" : "暂停";
+    const aria = paused ? "继续自动对弈 (Resume)" : "暂停自动对弈 (Pause)";
+    btn.setAttribute("aria-label", aria);
+    btn.title = aria;
   }
 
   _syncTabs() {
@@ -1058,6 +1237,7 @@ class Game2048App {
     }
     const overlay = this.el.overlay;
     this.overlayOpen = kind;
+    this.autoPaused = false; // win / game-over overlays always clear a user pause
     overlay.dataset.kind = kind;
     const score = formatInt(this.state ? this.state.score : 0);
     const best = formatInt(this.best);
@@ -1325,6 +1505,7 @@ class Game2048App {
     this.el.modeSwitch.addEventListener("keydown", (event) => this._onTabListKeyDown(event));
 
     this.el.refreshModels.addEventListener("click", () => { this._handleRefreshModels(); });
+    this.el.autoPauseBtn.addEventListener("click", () => this._toggleAutoPause());
     this.el.modelArea.addEventListener("click", (event) => {
       const target = event.target instanceof Element ? event.target : null;
       if (!target) return;
@@ -1409,9 +1590,12 @@ class Game2048App {
     if (!keys.includes(event.key)) return;
     event.preventDefault();
     event.stopPropagation();
-    const cards = Array.from(this.el.modelArea.querySelectorAll(".model-card"));
+    // Unavailable cards are disabled and skipped: arrows roam the selectable cards only.
+    const cards = Array.from(this.el.modelArea.querySelectorAll(".model-card"))
+      .filter((el) => !el.disabled && el.getAttribute("aria-disabled") !== "true");
     if (!cards.length) return;
     const index = cards.indexOf(card);
+    if (index === -1) return;
     let nextIndex = index;
     if (event.key === "ArrowLeft" || event.key === "ArrowUp") nextIndex = (index - 1 + cards.length) % cards.length;
     else if (event.key === "ArrowRight" || event.key === "ArrowDown") nextIndex = (index + 1) % cards.length;

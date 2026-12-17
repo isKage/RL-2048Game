@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Regenerate the learning-curve figures from outputs/logs/training/summary.json.
+# Regenerate the learning-curve figures from outputs/logs/reproduce/training/summary.json.
 #
 # Activate your environment first, then run this script, e.g.:
 #   conda activate rl

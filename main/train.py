@@ -8,11 +8,11 @@ The default experimental protocol is:
 * learning rate ``alpha = 0.0025``, no explicit exploration (greedy);
 * 500,000 training games, greedy evaluation every 25,000 games (200 games) and
   a final evaluation on 1,000 fresh games;
-* resumable cache checkpoints in ``outputs/checkpoints/cache/`` and CSV/JSON
-  logs in ``outputs/logs/training/``.
+* resumable cache checkpoints in ``outputs/checkpoints/reproduce/cache/`` and CSV/JSON
+  logs in ``outputs/logs/reproduce/training/``.
 
-The heavy lifting is done by :class:`src.training.trainer.FastTrainer` (Numba
-kernels validated against the pure-Python reference in :mod:`src.agents.td`).
+The heavy lifting is done by :class:`src.reproduce.training.trainer.FastTrainer` (Numba
+kernels validated against the pure-Python reference in :mod:`src.reproduce.agents.td`).
 
 Examples
 --------
@@ -27,7 +27,7 @@ Smoke run (a few seconds)::
         --checkpoint-dir /tmp/ckpt --log-dir /tmp/logs
 
 Full single run (default protocol, promotes the result to
-``outputs/checkpoints/<algorithm>.npz``)::
+``outputs/checkpoints/reproduce/<algorithm>.npz``)::
 
     python main/train.py --algorithm td-afterstate --run 0 --promote
 
@@ -44,7 +44,7 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-import config  # noqa: E402
+from src.reproduce import config  # noqa: E402
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -75,7 +75,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def _run_numba(args: argparse.Namespace) -> int:
-    from src.training.trainer import FastTrainer, TrainConfig
+    from src.reproduce.training.trainer import FastTrainer, TrainConfig
 
     cfg = TrainConfig(
         algorithm=args.algorithm,
@@ -115,7 +115,7 @@ def _run_numba(args: argparse.Namespace) -> int:
 
 def _run_python(args: argparse.Namespace) -> int:
     try:
-        from src.training.reference_trainer import run_reference_training
+        from src.reproduce.training.reference_trainer import run_reference_training
     except ImportError as error:  # pragma: no cover - optional tiny-run backend
         print(f"error: the pure-Python reference training backend is unavailable: {error}", file=sys.stderr)
         return 1

@@ -224,7 +224,7 @@ def _dump_yaml_fallback(data: dict[str, Any], indent: int = 0) -> str:
 
 
 def _yaml_module() -> Any | None:
-    try:  # PyYAML is optional (listed in requirements-deep-rl.txt)
+    try:  # PyYAML is optional (listed in requirements.txt)
         import yaml  # type: ignore
 
         return yaml

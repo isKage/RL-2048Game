@@ -1211,7 +1211,7 @@ tectonic -X compile deep_rl_comparison.tex --keep-logs
 
 \textbf{{本报告生成/读取的文件。}}
 \begin{{itemize}}
-  \item 只读基线：\path{{outputs/logs/training/learning_curves.csv}}、\path{{outputs/logs/training/summary.json}}、\path{{outputs/reports/reproduce/reproduce.tex}}（及其 figures；未修改）。
+  \item 只读基线：\path{{outputs/logs/reproduce/training/learning_curves.csv}}、\path{{outputs/logs/reproduce/training/summary.json}}、\path{{outputs/reports/reproduce/reproduce.tex}}（及其 figures；未修改）。
   \item 只读新方法日志：\path{{outputs/logs/deep-rl/}} 下各方法目录中的 \path{{training_progress.csv}}、\path{{evaluation_episodes.csv}}、\path{{run_summary.json}}、\path{{config_resolved.yaml}}；以及 \path{{outputs/checkpoints/deep-rl/}} 下各方法目录中的 \path{{final.pt}}。
   \item 合并数据与校验：\path{{outputs/logs/deep-rl/report/}} 下的 \path{{merged_curves.csv}}、\path{{merged_final_table.csv}}、\path{{baseline_crosscheck.json}}、\path{{comparison_manifest.json}}、\path{{evaluation_manifest.json}}。
   \item 合并图：\path{{outputs/figures/deep-rl/}} 下的 \path{{winning_rate_vs_training_games}}（\texttt{{.png}} / \texttt{{.pdf}}）与 \path{{mean_total_score_vs_training_games}}（\texttt{{.png}} / \texttt{{.pdf}}）；报告内嵌矢量副本在 \path{{outputs/reports/full/figures/}}。

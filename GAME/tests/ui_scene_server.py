@@ -50,6 +50,107 @@ REDUCED = [
     [2, 4, 2, 0],
 ]
 
+#: Five-model selector scene: descriptors carry the optional ``group`` /
+#: ``group_order`` fields of the unified integration provider.  The list order is
+#: deliberately NOT the display order, so the UI must sort by ``group_order``.
+GROUPED_MODELS = [
+    {
+        "id": "fc_cnn_td_afterstate",
+        "name": "FC-CNN+TD-Afterstate",
+        "algorithm": "FC-CNN + TD-afterstate",
+        "group": "Deep RL",
+        "group_order": 1,
+        "trained_games": 500_000,
+        "eval_games": 1_000,
+        "win_rate": 0.963,
+        "mean_score": 174_842,
+        "description": "Deep RL scene fixture: FC-CNN global embedding + TD-afterstate.",
+    },
+    {
+        "id": "q-learning",
+        "name": "Q-Learning",
+        "algorithm": "Q-learning",
+        "group": "Reproduce (2014)",
+        "group_order": 0,
+        "trained_games": 500_000,
+        "eval_games": 1_000,
+        "win_rate": 0.515,
+        "mean_score": 21_147,
+        "description": "Reproduce (2014) scene fixture: Q-learning.",
+    },
+    {
+        "id": "td-state",
+        "name": "TD-State",
+        "algorithm": "TD(0) state",
+        "group": "Reproduce (2014)",
+        "group_order": 0,
+        "trained_games": 500_000,
+        "eval_games": 1_000,
+        "win_rate": 0.962,
+        "mean_score": 70_600,
+        "description": "Reproduce (2014) scene fixture: TD-state.",
+    },
+    {
+        "id": "fc_cnn_double_dqn",
+        "name": "FC-CNN+Double DQN",
+        "algorithm": "FC-CNN + Double DQN",
+        "group": "Deep RL",
+        "group_order": 1,
+        "trained_games": 250_000,
+        "eval_games": 1_000,
+        "win_rate": 0.900,
+        "mean_score": 40_000,
+        "description": "Deep RL scene fixture: FC-CNN global embedding + Double DQN.",
+    },
+    {
+        "id": "td-afterstate",
+        "name": "TD-Afterstate",
+        "algorithm": "TD(0) afterstate",
+        "group": "Reproduce (2014)",
+        "group_order": 0,
+        "trained_games": 500_000,
+        "eval_games": 1_000,
+        "win_rate": 0.924,
+        "mean_score": 53_800,
+        "description": "Reproduce (2014) scene fixture: TD-afterstate.",
+    },
+]
+
+#: Same five models without ``group_order``: rendering must fall back to first appearance.
+GROUPED_MODELS_NO_ORDER = [
+    {key: value for key, value in model.items() if key != "group_order"}
+    for model in GROUPED_MODELS
+]
+
+#: Grouped scene where the first listed model (Deep RL) and a Reproduce model are
+#: flagged unavailable by the provider (missing checkpoint / load failure).  The
+#: server must auto-select the first selectable model (q-learning) instead.
+GROUPED_MODELS_UNAVAILABLE = [
+    dict(
+        model,
+        available=False,
+        error=("checkpoint not found: outputs/checkpoints/deep-rl/fc_cnn_td_afterstate/final.pt"
+               if model["id"] == "fc_cnn_td_afterstate"
+               else "load failed: checksum mismatch")
+    ) if model["id"] in ("fc_cnn_td_afterstate", "td-state") else dict(model)
+    for model in GROUPED_MODELS
+]
+
+#: Grouped scene where every model is flagged unavailable (all checkpoints missing).
+GROUPED_MODELS_ALL_UNAVAILABLE = [
+    dict(model, available=False, error="checkpoint missing or failed to load")
+    for model in GROUPED_MODELS
+]
+
+#: One LEFT move from this full board merges row 4 and (with seed 7) leaves a terminal
+#: board, so the AlwaysLeftProvider auto-play ends the game after exactly one step.
+AUTO_LOSE = [
+    [2, 4, 2, 4],
+    [4, 2, 4, 2],
+    [2, 4, 2, 16],
+    [4, 2, 4, 4],
+]
+
 
 class AlwaysLeftProvider(MockPolicyProvider):
     """Demo provider whose models always choose LEFT (for the auto win flow)."""
@@ -83,6 +184,21 @@ def build(scene: str, seed: int):
     elif scene == "plain":
         provider = None
         game = None
+    elif scene == "grouped":
+        provider = MockPolicyProvider(models=GROUPED_MODELS)
+        game = None
+    elif scene == "grouped-noorder":
+        provider = MockPolicyProvider(models=GROUPED_MODELS_NO_ORDER)
+        game = None
+    elif scene == "grouped-unavailable":
+        provider = MockPolicyProvider(models=GROUPED_MODELS_UNAVAILABLE)
+        game = None
+    elif scene == "grouped-all-unavailable":
+        provider = MockPolicyProvider(models=GROUPED_MODELS_ALL_UNAVAILABLE)
+        game = None
+    elif scene == "auto-lose":
+        provider = AlwaysLeftProvider()
+        game = Game2048.from_board(AUTO_LOSE, score=1200, moves=300, seed=seed)
     else:
         raise SystemExit(f"unknown scene: {scene}")
     return provider, game
@@ -90,7 +206,15 @@ def build(scene: str, seed: int):
 
 def main() -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--scene", default="midgame", choices=["midgame", "gameover", "win", "auto-win", "reduced", "gameover-fresh", "plain"])
+    parser.add_argument(
+        "--scene",
+        default="midgame",
+        choices=[
+            "midgame", "gameover", "win", "auto-win", "reduced", "gameover-fresh", "plain",
+            "grouped", "grouped-noorder", "grouped-unavailable", "grouped-all-unavailable",
+            "auto-lose",
+        ],
+    )
     parser.add_argument("--port", type=int, default=8793)
     parser.add_argument("--seed", type=int, default=7)
     args = parser.parse_args()

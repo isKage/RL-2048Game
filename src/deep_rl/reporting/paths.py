@@ -1,7 +1,7 @@
 """Shared paths, method registries and fixed series styling for the reports.
 
 Only *new* output locations are written by the reporting package.  The 2014
-baseline files (``outputs/logs/training/*`` and
+baseline files (``outputs/logs/reproduce/training/*`` and
 ``outputs/reports/reproduce/reproduce.tex``) are treated as strictly read-only.
 """
 

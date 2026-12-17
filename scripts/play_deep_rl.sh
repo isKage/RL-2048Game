@@ -3,7 +3,7 @@
 # Options: --port 8000 --host 127.0.0.1 --open-browser --checkpoint-root outputs/checkpoints/deep-rl --no-models
 #
 # Extra dependencies (torch, optional PyYAML) are needed for auto mode:
-#   pip install -r requirements.txt -r requirements-deep-rl.txt
+#   pip install -r requirements.txt
 # Activate your environment first, then run this script, e.g.:
 #   conda activate rl
 #   bash scripts/play_deep_rl.sh --port 8000

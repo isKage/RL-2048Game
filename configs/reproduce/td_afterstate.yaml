@@ -1,0 +1,64 @@
+# Resolved configuration of the completed 2014 reproduction experiment.
+# One file per method (the three methods share one protocol).  The values
+# are the frozen resolved settings recorded by the finished 30-run campaign:
+#   outputs/logs/reproduce/training/summary.json  -> "protocol"
+#   outputs/logs/reproduce/training/<algorithm>_runNN.json -> "config"
+# Field-by-field before/after comparison: docs/structure-migration/config-diff.md
+# Do not edit: these are the settings of the experiment whose results are kept.
+schema: 2048-reproduce-resolved-config/v1
+algorithm: td-afterstate
+label: "TD-Afterstate"
+
+experiment:
+  runs: 30
+  games: 500000
+  alpha: 0.0025
+  epsilon: 0.0
+  eval_games: 1000
+  curve_eval_interval: 25000
+  curve_eval_games: 200
+  save_every: 25000
+  chunk_games: 5000
+  seed_base: 20240614
+  eval_seed_offset: 1000003
+  backend: numba
+  device: cpu
+
+environment:
+  board_size: 4
+  initial_tiles: 2
+  spawn_two_prob: 0.9
+  spawn_four_prob: 0.1
+  spawn_cell: uniform_empty
+  reward: sum_of_merged_tile_values
+  win_tile: 2048
+  terminal: no_legal_actions
+
+network:
+  name: standard
+  tuple_length: 4
+  num_values: 15
+  num_tuples: 17
+  tuple_weights: 50625
+  total_weights: 860625
+  position_weights: [3375, 225, 15, 1]
+  max_exponent: 14
+  max_tile_representable: 16384
+  tuple_cells:
+    - [0, 1, 2, 3]
+    - [4, 5, 6, 7]
+    - [8, 9, 10, 11]
+    - [12, 13, 14, 15]
+    - [0, 4, 8, 12]
+    - [1, 5, 9, 13]
+    - [2, 6, 10, 14]
+    - [3, 7, 11, 15]
+    - [0, 1, 4, 5]
+    - [1, 2, 5, 6]
+    - [2, 3, 6, 7]
+    - [4, 5, 8, 9]
+    - [5, 6, 9, 10]
+    - [6, 7, 10, 11]
+    - [8, 9, 12, 13]
+    - [9, 10, 13, 14]
+    - [10, 11, 14, 15]

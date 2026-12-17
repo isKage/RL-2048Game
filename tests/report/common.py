@@ -3,15 +3,15 @@
 The two command-line tools that produce the reproduction report are:
 
 * :mod:`tests.report.plot_results` -- reads
-  ``outputs/logs/training/summary.json`` and/or
-  ``outputs/logs/training/learning_curves.csv`` and draws the two
+  ``outputs/logs/reproduce/training/summary.json`` and/or
+  ``outputs/logs/reproduce/training/learning_curves.csv`` and draws the two
   learning-curve figures (winning rate and total score);
 * :mod:`tests.report.table_results` -- renders the Table II reproduction and
   the comparison with the paper, and cross-checks the numbers written in
   ``outputs/reports/reproduce/reproduce.tex``.
 
 This module holds what they share: the expected schema (the exact keys/columns
-written by :mod:`src.training.campaign`), strict-but-helpful loaders and
+written by :mod:`src.reproduce.training.campaign`), strict-but-helpful loaders and
 validators, the colour palette and the matplotlib typography.  Matplotlib is
 imported lazily (only by :func:`apply_matplotlib_style`) so the data layer can
 be imported and tested without a plotting backend.
@@ -31,7 +31,7 @@ PROJECT_ROOT: Path = Path(__file__).resolve().parents[2]
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-import config  # noqa: E402
+from src.reproduce import config  # noqa: E402
 
 # ---------------------------------------------------------------------------
 # Project constants (single source of truth: config.py)
@@ -50,7 +50,7 @@ DEFAULT_REPORT_FIGURE_DIR: Path = DEFAULT_REPORT_DIR / "figures"
 DEFAULT_REPORT_TEX: Path = DEFAULT_REPORT_DIR / "reproduce.tex"
 
 #: Column order of ``learning_curves.csv`` (written by
-#: :func:`src.training.campaign.write_learning_curves_csv`) and the keys of every
+#: :func:`src.reproduce.training.campaign.write_learning_curves_csv`) and the keys of every
 #: row in ``summary.json['learning_curves']``.
 CURVE_FIELDS: tuple[str, ...] = (
     "algorithm",

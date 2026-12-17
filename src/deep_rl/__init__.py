@@ -1,7 +1,7 @@
 """Deep RL extensions for the completed 2014 2048 n-tuple reproduction.
 
 This package is *add-only*: nothing here modifies the original 2014 project
-(``config.py``, ``src/agents``, ``src/training``, ``GAME/`` ...).  It implements
+(``config.py``, ``src/reproduce/agents``, ``src/reproduce/training``, ``GAME/`` ...).  It implements
 two new methods on top of the existing game engine / public interfaces:
 
 * ``fc_cnn_td_afterstate`` -- Wang & Matsuzaki (2022) FC-CNN + Global Embedding
