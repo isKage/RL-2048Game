@@ -1,0 +1,914 @@
+% !TEX program = xelatex
+% =============================================================================
+%  RL-2048Game — Deep RL 扩展文档
+%  FC-CNN + Global Embedding 的 TD-afterstate 与 Double DQN：
+%  数学建模与实现说明
+%  编译命令（Tectonic 0.17.0，XeTeX 引擎）：
+%    & 'C:\Tools\tectonic\tectonic.exe' -X compile doc.tex --keep-logs
+%  依赖：ctex (fontset=fandol), amsmath, amssymb, amsthm, mathtools, bm,
+%        booktabs, array, tabularx, makecell, graphicx, xcolor, hyperref,
+%        algorithm, algpseudocode, tikz, caption, float, enumitem
+% =============================================================================
+\documentclass[UTF8,a4paper,10pt,fontset=fandol]{ctexart}
+
+\usepackage[margin=1.9cm,top=1.9cm,bottom=2.0cm]{geometry}
+\usepackage{amsmath,amssymb,amsthm,mathtools,bm}
+\usepackage{booktabs,array,tabularx,makecell}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{hyperref}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,fit,backgrounds,calc}
+\usepackage{caption}
+\usepackage{float}
+\usepackage{enumitem}
+
+% -----------------------------------------------------------------------------
+% 颜色、链接与排版设置
+% -----------------------------------------------------------------------------
+\definecolor{linkblue}{RGB}{28,74,120}
+\definecolor{keyblue}{RGB}{28,74,120}
+\definecolor{keyorange}{RGB}{170,92,20}
+\definecolor{keygreen}{RGB}{35,105,60}
+\hypersetup{
+  colorlinks=true,
+  linkcolor=linkblue,
+  citecolor=linkblue,
+  urlcolor=linkblue,
+  bookmarksnumbered=true,
+  bookmarksopen=true,
+  pdftitle={2048 游戏的深度强化学习扩展：FC-CNN 的 TD-afterstate 与 Double DQN 数学建模及实现说明},
+  pdfauthor={RL-2048Game 复现项目组},
+  pdfsubject={2048 游戏的深度强化学习数学建模与实现},
+  pdfkeywords={2048, 深度强化学习, FC-CNN, Global Embedding, TD-afterstate, Double DQN, afterstate, 实验协议}
+}
+
+\setlength{\parindent}{2em}
+\setlength{\parskip}{0.08em}
+\linespread{0.93}
+\setlength{\emergencystretch}{1.6em}
+\renewcommand{\arraystretch}{1.06}
+\setlength{\tabcolsep}{4pt}
+\setlength{\abovedisplayskip}{4pt plus 1pt minus 1pt}
+\setlength{\belowdisplayskip}{4pt plus 1pt minus 1pt}
+\setlength{\abovedisplayshortskip}{2pt plus 1pt}
+\setlength{\belowdisplayshortskip}{2pt plus 1pt}
+\setlist[itemize]{leftmargin=1.9em,itemsep=0pt,topsep=1pt,parsep=0pt}
+\setlist[enumerate]{leftmargin=1.9em,itemsep=0pt,topsep=1pt,parsep=0pt}
+\captionsetup{font=footnotesize,labelfont=bf}
+\captionsetup[algorithm]{font=footnotesize,labelfont=bf}
+\allowdisplaybreaks
+
+% 算法环境中文名与输入输出
+\floatname{algorithm}{算法}
+\renewcommand{\algorithmicrequire}{\textbf{输入：}}
+\renewcommand{\algorithmicensure}{\textbf{输出：}}
+
+% 定理类环境
+\theoremstyle{definition}
+\newtheorem{definition}{定义}[section]
+\newtheorem{remark}{注}[section]
+\theoremstyle{plain}
+\newtheorem{proposition}{命题}[section]
+\newtheorem{lemma}{引理}[section]
+
+% 常用记号
+\DeclareMathOperator*{\argmax}{arg\,max}
+\newcommand{\Scal}{\mathcal{S}}
+\newcommand{\Acal}{\mathcal{A}}
+\newcommand{\Tcal}{\mathcal{T}}
+\newcommand{\Ecal}{\mathcal{E}}
+\newcommand{\EE}{\mathbb{E}}
+\newcommand{\PP}{\mathbb{P}}
+\newcommand{\RR}{\mathbb{R}}
+\newcommand{\sg}{\operatorname{sg}}
+\newcommand{\ReLU}{\operatorname{ReLU}}
+\newcommand{\Sigm}{\operatorname{Sigmoid}}
+\newcommand{\vecop}{\operatorname{vec}}
+\newcommand{\one}{\mathbf{1}}
+\newcommand{\spawn}{\mathrm{spawn}}
+\newcommand{\after}{\mathrm{after}}
+\newcommand{\online}{\mathrm{online}}
+\newcommand{\target}{\mathrm{target}}
+\newcommand{\train}{\mathrm{train}}
+\newcommand{\eval}{\mathrm{eval}}
+\newcommand{\clip}{\operatorname{clip}}
+\newcommand{\Conv}{\operatorname{Conv2d}}
+\newcommand{\Linear}{\operatorname{Linear}}
+\newcommand{\Flat}{\operatorname{flatten}}
+\newcommand{\W}{\mathbf{W}}
+\newcommand{\bvec}{\mathbf{b}}
+\newcommand{\xvec}{\mathbf{x}}
+\newcommand{\zvec}{\mathbf{z}}
+\newcommand{\hvec}{\mathbf{h}}
+\newcommand{\dvec}{\mathbf{d}}
+\newcommand{\evec}{\mathbf{e}}
+\newcommand{\qvec}{\mathbf{q}}
+\newcommand{\ct}{c}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcolumntype{C}[1]{>{\centering\arraybackslash}p{#1}}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+
+% TikZ 样式
+\tikzset{
+  flowbox/.style={draw=black!45, rounded corners=4pt, align=center,
+    minimum height=0.95cm, minimum width=1.2cm, inner sep=3.5pt, font=\small},
+  flowarrow/.style={-{Latex[length=2.6mm,width=1.8mm]}, thick, draw=black!65},
+  flowlabel/.style={font=\footnotesize, align=center},
+}
+
+% -----------------------------------------------------------------------------
+\title{2048 游戏的深度强化学习扩展：\\[3pt]
+\large FC-CNN + Global Embedding 的 TD-afterstate 与 Double DQN\\[2pt]
+\large 数学建模与实现说明}
+\author{RL-2048Game 复现项目组}
+\date{\today}
+
+\begin{document}
+\sloppy
+\maketitle
+\thispagestyle{empty}
+
+\begin{abstract}
+\noindent
+本文在已完成的 Szubert 与 Ja\'skowski（2014）复现基础上，给出新增两种 2048 深度强化学习方法的统一数学建模与实现说明。先把 2048 写成一个带吸收终局、无折扣（$\gamma=1.0$）的有限 MDP：指数棋盘状态、沿用 2014/GAME 顺序（UP$=0$、RIGHT$=1$、DOWN$=2$、LEFT$=3$）的合法动作、确定性 afterstate $z=f(s,a)$、按合并新方块值求和的奖励 $r(s,a)$、在 afterstate 空格上均匀落子且 $2/4$ 概率为 $0.9/0.1$ 的转移、无合法动作即终局、达到 $2048$ 后锁存获胜并继续游戏。方法 A 以 FC-CNN + Global Embedding 标量 $V_\theta(z)$ 学习 afterstate 值，采用带种子 RNG 平局处理的 1-ply 贪心 $r+V_\theta(z)$ 与 TD-afterstate 半梯度目标（5 条确定性 SplitMix64 生成器流、FIFO 连续 $1{,}024$ 条 batch、Adam $\eta=10^{-3}$）；方法 B 在同一骨干上输出四维 $Q_\theta(s,\cdot)$，采用 online/target 双网络的 Double DQN、按有效环境动作退火的 $\varepsilon$-greedy、容量 $10^6$ 的均匀 replay（batch 32、RMSprop $\eta=2.5\times10^{-4}$、warmup $50{,}000$、每 $10{,}000$ 次 update 硬同步），并取 $\gamma=1.0$。本文逐层推导编码与网络公式，核对参数量 $2{,}927{,}009$（标量头）与 $2{,}927{,}780$（四动作头，相差 771）；给出训练伪代码、与 2014 及原论文协议的差异，以及每 $10{,}000$ 局 $1{,}000$ 局贪心评测的固定种子 Wilson/bootstrap 口径（$n_{\train}=1$，区间为 evaluation-game-level）。实现细节以 \path{src/deep_rl/} 源码为准。
+
+\medskip
+\noindent\textbf{关键词：} 2048；深度强化学习；FC-CNN；Global Embedding；TD-afterstate；Double DQN；afterstate；实验协议；可复现性
+\end{abstract}
+
+\bigskip
+
+% =============================================================================
+\section{引言与实验定位}
+\label{sec:intro}
+% =============================================================================
+
+\subsection{背景与目标}
+\label{sec:intro:background}
+
+2048 是单人、完全信息、带随机落子的滑块合并游戏。Szubert 与 Ja\'skowski（2014）\cite{szubert2014} 用 n 元组网络作为线性函数逼近器，比较了 Q-learning、TD-state 与 TD-afterstate 三种时序差分方法：每种方法训练 $500{,}000$ 局、独立重复 30 次，每次训练后用 $1{,}000$ 局贪心对局评估胜率与平均总分。该论文的完整复现已在本仓库完成（\path{docs/reproduce/doc.tex}、\path{outputs/reports/reproduce/reproduce.tex}）；原始 2014 项目（\path{GAME/}、原始 \path{src/}、\path{main/}、\path{scripts/}、\path{config.py} 及原始模型、日志、图表、报告）为只读资产，本次任务不修改、不重训、不重构。
+
+本次 Deep RL 扩展在相同游戏规则、相同评估口径与「尽量贴近 2014 场景」的约束下\textbf{新增}两种 1-ply 贪心方法。\textbf{方法 A：FC-CNN + Global Embedding + TD-afterstate}——采用 Wang 与 Matsuzaki（2022）\cite{wang2022} 的 FC-CNN 结构输出标量 $V_\theta(z)$，用 2048 值网络文献的 TD-afterstate 目标训练；\textbf{方法 B：FC-CNN + Global Embedding + Double DQN}——同一骨干输出四维 $Q_\theta(s,\cdot)$，采用 van Hasselt 等（2016）\cite{hasselt2016} 的 Double DQN 算法与 Mnih 等（2015）\cite{mnih2015} 的 DQN Atari 稳定化配置（对 2048 显式适配），配合 uniform 经验回放。二者均不使用 Expectimax、MCTS 或其他树搜索；每种方法只进行 1 次正式训练、严格 $500{,}000$ training games。新增代码在 \path{src/deep_rl/}，配置在 \path{configs/deep_rl/}，新入口为 \path{main/*_deep_rl.py}，新输出只写入 \path{outputs/} 下的 \path{deep-rl}/ 目录。本文给出数学建模与实现说明（§\ref{sec:mdp}–§\ref{sec:impl}），实验数值与曲线见 \path{outputs/reports/deep-rl/} 与 \path{outputs/reports/full/}。
+
+\subsection{共用实验协议}
+\label{sec:intro:protocol}
+
+两种新方法与 2014 基准共用同一套游戏协议与设计原则。表 \ref{tab:protocol} 汇总固定设定（数学含义见 §\ref{sec:mdp}，代码见 §\ref{sec:impl}）。三点强调：\textbf{(i) training games 是完整对局数}——一局从随机初始两子开始到无合法动作，$500{,}000$ training games 是 5 条生成器完成局数之和，不是动作步数；每个有效动作对应一个 environment step 与一个训练样本；\textbf{(ii) 只做一次完整实验}——固定训练 seed $20261216$，不做 pilot、调参、多 seed 或 ablation，最终结果只用 $500{,}000$ 局 final checkpoint，中断只允许恢复同一 run（seed、计数器、优化器、RNG、buffer/队列状态）；\textbf{(iii) 评测独立于训练}——每 $10{,}000$ 局（含 $0$ 与 $500{,}000$ 点）在固定 $1{,}000$ 个评测 seed 上贪心评测，不更新参数、不写 replay、不消耗训练 RNG、不计入训练预算（§\ref{sec:eval}）。
+
+\begin{table}[H]
+\centering
+\caption{两种新增方法共用的固定实验协议}
+\label{tab:protocol}
+\scriptsize
+\setlength{\tabcolsep}{4pt}
+\begin{tabularx}{\textwidth}{@{}L{2.5cm}Y@{}}
+\toprule
+项目 & 固定设定 \\
+\midrule
+棋盘与初始状态 & $4\times4$ 棋盘；空棋盘上连续随机落子两次（$2/4$ 概率 $0.9/0.1$；落点在当前空格中均匀） \\
+动作与非法动作 & UP$(0)$、RIGHT$(1)$、DOWN$(2)$、LEFT$(3)$，沿用 2014/GAME 编号；非法动作不执行、不 spawn、不增加环境步数、不产生训练样本 \\
+滑合并与奖励 & 每回合沿移动方向压缩并合并相邻等值；新生成方块同回合不得再合并；奖励为本次所有合并新方块值之和（多次合并累加） \\
+随机落子 & 每个有效动作后，在 afterstate 的空格中均匀选一格，放入 $2$（概率 $0.9$）或 $4$（概率 $0.1$），恰好一个 \\
+终止与获胜 & 仅当无合法动作时终止（无步数上限）；出现 $2048$ 只锁存胜利并继续游戏至终局 \\
+目标与禁止项 & 未折扣累计合并奖励 $\gamma=1.0$；无 reward shaping/clipping、无启发式奖励、无人为步数上限；1-ply greedy，无 Expectimax/MCTS；无对称增强；不启用 restart、S-jump/jump-start \\
+训练预算 & 每种方法 $500{,}000$ training games、$1$ 次训练 run；固定训练 seed $20261216$ \\
+评估与最终结果 & 每 $10{,}000$ 局以 $\varepsilon=0$ 贪心评测 $1{,}000$ 局（$0,10{,}000,\dots,500{,}000$）；固定评测 seed 列表 $21240617+i$（$i=0..999$）；评测局不计入预算；只报告 $500{,}000$ 局 final checkpoint，不按中间最好成绩挑模型，不报告跨 run 的 SD/CI \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+% =============================================================================
+\section{2048 的统一马尔可夫决策过程建模}
+\label{sec:mdp}
+% =============================================================================
+
+两种方法共享同一环境 MDP。下面用指数棋盘表示状态，精确给出 afterstate、即时奖励、随机落子转移、终局集合、获胜锁存与优化目标。记号 $\one[\cdot]$ 表示示性函数；所有随机变量定义在同一概率空间上；初始状态分布记为 $\mu$。
+
+\subsection{状态、棋盘表示与初始分布}
+\label{sec:mdp:state}
+
+一个棋盘状态 $s$ 是 $4\times4$ 的指数矩阵
+\[
+s=(e_{r,c})_{0\le r,c\le 3}\in\{0,1,\dots,15\}^{4\times4},\qquad
+\text{单元 }(r,c)\text{ 的方块值 }v_{r,c}=
+\begin{cases}
+0, & e_{r,c}=0,\\
+2^{e_{r,c}}, & e_{r,c}\ge 1.
+\end{cases}
+\]
+$e_{r,c}=0$ 为空格，$e_{r,c}=k\ge1$ 为值 $2^k$ 的方块（$e=11$ 即 $2048$）。上界 $15$ 来自 2014 内核的 4-bit nibble 打包约定（每格 4 位存指数，对应空格与 $2,\dots,32768$），\path{src/deep_rl/env_adapter.py} 沿用该表示（在 $0..15$ 内与 GAME 的指数棋盘等价）。形式状态空间 $\Scal=\{0,\dots,15\}^{16}$，$|\Scal|=2^{64}$，可达状态只是很小子集。为加速训练，\path{src/deep_rl/env_adapter.py} 把单元 $(r,c)$ 的指数放在 uint64 第 $4(4r+c)$ 位（行优先，低 4 位为 $(0,0)$）。状态表示与网络输入编码（§\ref{sec:network}）是两回事；编码只在送入网络时生成，不改状态、分数或规则。
+
+\textbf{初始状态分布 $\mu$。}空棋盘上连续随机落子两次：第一次在 $16$ 个空格中均匀选一格，第二次在剩余 $15$ 个空格中均匀选一格；每次值独立为 $2$（概率 $p_2=0.9$）或 $4$（$p_4=0.1$）。对恰有两个非空单元 $i\ne j$、值 $v_i,v_j$ 的棋盘 $s$，
+\[
+\mu(s)=\frac{2}{16\cdot 15}\,p(v_i)\,p(v_j)=\frac{p(v_i)p(v_j)}{120},
+\qquad p(2)=0.9,\quad p(4)=0.1,
+\]
+因为两种落子次序均产生该棋盘（$v_i=v_j$ 同样计两种）；等价地可按「先均匀选格、再按 $0.9/0.1$ 选值」生成。记 $s_0\sim\mu$。
+
+\subsection{动作、合法动作集与动作顺序}
+\label{sec:mdp:action}
+
+动作空间为 $\Acal=\{\mathrm{UP},\mathrm{RIGHT},\mathrm{DOWN},\mathrm{LEFT}\}$，编号沿用 2014/GAME：
+\[
+\mathrm{UP}=0,\qquad \mathrm{RIGHT}=1,\qquad \mathrm{DOWN}=2,\qquad \mathrm{LEFT}=3.
+\]
+该顺序同时是方法 B 四维 Q 输出的坐标顺序与所有 mask/日志数组的索引顺序，新实现不得重排；\path{src/deep_rl/interfaces.py} 的 \texttt{Action} 与 \path{GAME/game2048.py} 一致，合法性判定复用 2014 内核 \texttt{apply\_move\_nb} 的「棋盘是否改变」。对状态 $s$ 与 $a\in\Acal$，记 $z=f(s,a)$（\S\ref{sec:mdp:afterstate}）；若 $z\ne s$ 则称 $a$ 合法，合法动作集为
+\[
+\Acal(s)=\{\,a\in\Acal: f(s,a)\ne s\,\}.
+\]
+非法动作（无方块移动且无合并）\textbf{不执行}：不 spawn、不消耗随机数、不增加环境步数、不产生训练样本；$\Acal(s)=\varnothing$ 即终局（\S\ref{sec:mdp:terminal}）。训练与评测的策略只在 $\Acal(s)$ 上定义与取值。
+
+\subsection{确定性滑合并 afterstate 与即时奖励}
+\label{sec:mdp:afterstate}
+
+给定方向 $a$，把棋盘沿 $a$ 分成 4 条长度为 4 的线；每条线按「从移动目标边缘指向另一端」的次序写出指数序列 $(x_1,\dots,x_4)$（LEFT/RIGHT 分别取行从左到右/从右到左，UP/DOWN 分别取列从上到下/从下到上），执行标准滑合并：(i) 去掉所有 $0$ 得 $(y_1,\dots,y_m)$；(ii) 从左扫描，若 $y_i=y_{i+1}$ 则合并为新指数 $y_i+1$（值 $2^{y_i+1}$）、奖励增加 $2^{y_i+1}$ 并跳过两者（新方块本回合不再合并），否则保留 $y_i$；(iii) 在靠移动目标一端补零回长度 4。对全部 4 条线同时执行，得到滑合并后的棋盘 $z$ 与本次动作的即时奖励
+\[
+z=f(s,a)\in\{0,\dots,15\}^{4\times4},\qquad
+r(s,a)=\sum_{\text{本回合合并 }m}2^{e_m+1},
+\]
+其中 $e_m$ 是第 $m$ 次合并前的共同指数；无合并则 $r(s,a)=0$。例如一行 $[2,2,4,0]\xrightarrow{\mathrm{LEFT}}[4,4,0,0]$、奖励 $4$；$[2,2,4,4]\xrightarrow{\mathrm{LEFT}}[4,8,0,0]$、奖励 $4+8=12$；$[2,4,4,8]\xrightarrow{\mathrm{LEFT}}[2,8,8,0]$、奖励 $8$（新 $8$ 与旧 $8$ 本回合不再合并）。一次动作可产生多次合并，奖励为这些新方块值之和，正是原始 merge reward。
+
+afterstate $z=f(s,a)$ 是「决策后、随机落子前」的棋盘，是 $(s,a)$ 的确定性函数，也是 TD-afterstate 方法的学习对象；对非法动作约定 $f(s,a)=s,r(s,a)=0$，但非法动作从不执行。设合并次数为 $m(s,a)$，则 $e(z)=e(s)+m(s,a)$；只要 $s$ 非终局且 $a\in\Acal(s)$ 就有 $e(z)\ge1$（满盘时合法动作必伴随合并），故 spawn 总有空格可用。
+
+\subsection{随机落子与转移概率}
+\label{sec:mdp:transition}
+
+设 afterstate $z$ 的空格集为 $\Ecal(z)=\{(r,c):z_{r,c}=0\}$、$e(z)=|\Ecal(z)|\ge1$。对 $(r,c)\in\Ecal(z)$，记 $z^{(r,c)\leftarrow2}$ 为把该格指数改为 $1$（放 $2$）所得棋盘、$z^{(r,c)\leftarrow4}$ 为改为 $2$（放 $4$）所得棋盘。定义随机落子分布
+\[
+P_{\spawn}(s'\mid z)=
+\begin{cases}
+\dfrac{0.9}{e(z)}, & s'=z^{(r,c)\leftarrow2},\ (r,c)\in\Ecal(z),\\[6pt]
+\dfrac{0.1}{e(z)}, & s'=z^{(r,c)\leftarrow4},\ (r,c)\in\Ecal(z),\\[4pt]
+0, & \text{其他}.
+\end{cases}
+\label{eq:mdp-spawn}
+\]
+它满足 $\sum_{s'}P_{\spawn}(s'\mid z)=e(z)\cdot\frac{0.9}{e(z)}+e(z)\cdot\frac{0.1}{e(z)}=1$：先均匀选空格（每格 $1/e(z)$），再独立以 $0.9/0.1$ 选 $2/4$——即规格中的「空格均匀、$2/4$ 概率 $0.9/0.1$」。一步转移核为
+\[
+P(s'\mid s,a)=\one[a\in\Acal(s)]\,P_{\spawn}\!\left(s'\mid f(s,a)\right),\qquad \sum_{s'}P(s'\mid s,a)=1\ \ (a\in\Acal(s)).
+\]
+非法动作不定义转移；每个有效动作后\textbf{恰好一次} spawn 得 $s'$，且 $s'$ 已经是随机落子后的真实状态，可直接作为方法 B 的 Q 输入或下一决策时刻的状态。训练与评测使用 2014 内核 \texttt{add\_random\_tile\_nb} 的 SplitMix64 实现（\S\ref{sec:impl:rng}），与上式分布一致。
+
+\subsection{终局集合与获胜条件}
+\label{sec:mdp:terminal}
+
+定义终局集合 $\Tcal=\{\,s\in\Scal:\Acal(s)=\varnothing\,\}$。落子后 $s'\in\Tcal$ 则本局终止，$s'$ 不再产生动作或奖励。对至少含一个方块的可达棋盘：
+\begin{proposition}[终局的等价刻画]
+\label{prop:terminal}
+设 $s$ 是可达棋盘（至少有一个非空单元）。则 $s\in\Tcal$ 当且仅当 $s$ 满盘且不存在水平或垂直相邻的等值方块。
+\end{proposition}
+\begin{proof}
+若满盘且无相邻等值，各方向均无空位可滑动、也无相邻等值可合并，故 $f(s,a)=s$ 对所有 $a$，$\Acal(s)=\varnothing$。反之，若满盘但有相邻等值对，沿该对方向滑动必至少合并一次；若存在空格且至少有一个方块，则至少有一个方向能移动某方块（否则棋盘同时沿所有方向被压紧，只能为空盘），故 $\Acal(s)\ne\varnothing$。可达棋盘非空，命题得证。
+\end{proof}
+实现中终局判定直接调用 2014 内核 \texttt{is\_terminal\_nb}（\path{src/deep_rl/env_adapter.py}），与 GAME 的 \texttt{Board.is\_terminal} 一致。训练与评测只在 $s\notin\Tcal$ 时选动作，并在 $s'\in\Tcal$ 时结束本局；\textbf{不设任何人为步数上限}，$T$ 由规则决定。
+
+\textbf{获胜锁存与继续游戏。}令 $m_t=\max_{r,c}e_{r,c}(s_t)$，定义
+\[
+w_0=\one[m_0\ge11],\qquad w_{t+1}=w_t\lor\one[m_{t+1}\ge11],\qquad t=0,\dots,T-1,
+\]
+其中 $2^{11}=2048$。$w_t$ 一旦为 $1$ 就不再改变，表示「本局曾出现 $2048$」；它\textbf{不进入}终止条件、动作集、奖励或转移，达到 $2048$ 后游戏继续到 $s_T\in\Tcal$。方块只会通过合并变大或保持，不会消失或减小，故 $m_t$ 单调不减，从而 $w_T=\one[m_T\ge11]$：评估时用「本局最终最大方块 $\ge2048$」即可准确判定是否曾达到 $2048$，无需逐步记录。本局获胜指示记为 $W=w_T\in\{0,1\}$。
+
+\subsection{回报、目标函数与策略}
+\label{sec:mdp:objective}
+
+一条轨迹为
+\[
+\tau=(s_0,a_0,s_1,a_1,\dots,s_{T-1},a_{T-1},s_T),\qquad
+a_t\in\Acal(s_t),\quad s_{t+1}\sim P(\cdot\mid s_t,a_t),\quad s_T\in\Tcal,
+\]
+且 $s_t\notin\Tcal$（$t<T$）。折扣因子固定 $\gamma=1.0$，定义回报与目标
+\[
+G_t=\sum_{k=t}^{T-1}r(s_k,a_k),\qquad
+J(\pi)=\EE_{s_0\sim\mu,\ \tau\sim\pi}\bigl[G_0\bigr]
+=\EE_{\pi}\!\left[\sum_{t=0}^{T-1}r(s_t,a_t)\right].
+\]
+一局的最终分数（total score）即 $G_0$：计分器从 0 开始，每次有效动作加上 $r(s_t,a_t)$，终止时总分即 $G_0$。本任务不添加 reward shaping、reward clipping、存活奖励或步数惩罚；$\gamma=1.0$ 与 2014 的未折扣累计分数目标一致。策略 $\pi(a\mid s)$ 定义在 $\Acal(s)$ 上；目标是最大化 $J(\pi)$，两种方法都采用 1-ply 贪心（\S\ref{sec:td-afterstate}、\S\ref{sec:double-dqn}）。
+
+\textbf{afterstate 值函数（方法 A 的对象）。}对任意策略 $\pi$，$V^{\pi}_{\after}(z)$ 定义为「从 afterstate $z$ 出发，先做一次随机落子，再按 $\pi$ 行动直到终局」的条件期望累计奖励，\textbf{不包含}产生 $z$ 的动作奖励。对 $e(z)\ge1$，
+\[
+V^{\pi}_{\after}(z)
+=\sum_{s'\in\Scal}P_{\spawn}(s'\mid z)\,\one[s'\notin\Tcal]\,
+\sum_{a\in\Acal(s')}\pi(a\mid s')\Bigl[r(s',a)+V^{\pi}_{\after}\bigl(f(s',a)\bigr)\Bigr].
+\]
+它把 spawn 的期望与后续动作都纳入 afterstate 值，因此给定 $V^{\pi}_{\after}$ 后，在真实状态 $s$ 上对 $a$ 的 1-ply 评价只需确定性的 $r(s,a)+V^{\pi}_{\after}(f(s,a))$，无需显式对 spawn 求和；当 $\pi$ 为关于 $V_{\after}$ 的贪心策略时，上式即 §\ref{sec:td-afterstate} 的 afterstate Bellman 方程。方法 B 则直接学习真实状态上的动作值 $Q^\pi(s,a)$。
+
+% =============================================================================
+\section{输入编码与 FC-CNN + Global Embedding 网络}
+\label{sec:network}
+% =============================================================================
+
+两种方法使用\textbf{完全相同}的输入编码与特征骨干：方法 A 只把输出头换成标量 $V_\theta$，方法 B 换成 4 维 $Q_\theta$。网络类为 \path{src/deep_rl/models/fc_cnn_global.py} 中的 \texttt{FCCNNGlobal}（\texttt{output\_dim=1} 或 4）；输入编码的 NumPy 参考实现在 \path{src/deep_rl/encoding.py}，训练/评测 rollout 中的 Numba 编码在 \path{src/deep_rl/rollout.py}，二者被测试交叉验证为一致。网络结构来自 Wang 与 Matsuzaki（2022）\cite{wang2022} 的 FC-CNN + Global Embedding。
+
+\subsection{离散 one-hot 输入编码}
+\label{sec:network:encoding}
+
+对棋盘 $s$（或 afterstate $z$）的指数矩阵 $e=(e_{r,c})$，构造两个离散 one-hot 张量（均采用 PyTorch 的 NCHW 布局，$B$ 为 batch，$r,c\in\{0,1,2,3\}$）：
+\begin{align}
+x^{v}_{k,r,c} &= \one\bigl[k=\min(e_{r,c},15)\bigr],\qquad k=0,1,\dots,15, \label{eq:value-enc}\\
+x^{p}_{k,r,c} &= \one[k=r]+\one[k=4+c],\qquad k=0,1,\dots,7. \label{eq:position-enc}
+\end{align}
+于是 $\xvec^{v}\in\{0,1\}^{16\times4\times4}$、$\xvec^{p}\in\{0,1\}^{8\times4\times4}$，批张量为 $X^v=(B,16,4,4)$、$X^p=(B,8,4,4)$（float32）。具体通道定义为：
+\begin{itemize}[leftmargin=1.9em,itemsep=0pt,topsep=1pt]
+  \item \textbf{value 通道（16 个）}：channel $0$ = 空格；channel $k=1,\dots,15$ = 值 $2^k$ 的方块（$1\leftrightarrow2$、$2\leftrightarrow4$、$\dots$、$11\leftrightarrow2048$、$15\leftrightarrow32768$）。若输入出现大于 $32768$（指数 $>15$）的方块，\textbf{仅在编码时}饱和到 channel $15$，不修改内部棋盘、分数或规则；\texttt{encoding.py} 的 \texttt{saturate\_exponent} 与 \texttt{value\_channels\_from\_exponents} 实现，训练器记录 \texttt{saturation\_count} 以供审计。本实现棋盘指数为 4-bit（$0..15$），编码器实际收到的指数不会超范围；饱和是防御性约定。
+  \item \textbf{position 通道（8 个）}：channel $0..3$ 为行 $r=0..3$ 的 one-hot，channel $4..7$ 为列 $c=0..3$ 的 one-hot；单元 $(r,c)$ 在 channel $r$ 与 $4+c$ 处为 1、其余为 0。位置张量只取决于 $(r,c)$、与棋盘内容无关，批内各样本相同（\texttt{position\_channels\_template()}）。
+\end{itemize}
+这里不把原始方块数值作为连续特征：value 是「每格 16 选 1」、position 是「行 4 选 1 + 列 4 选 1」，都只含 $0/1$。$x^v$ 与 $x^p$ 在通道维拼接得 $(B,24,4,4)$；NCHW 展平顺序为 channel 优先、行次之、列最内层，单元 $(r,c)$ 在 channel $k$ 的扁平下标为 $16k+4r+c$。Numba 路径（\texttt{encode\_boards\_into}）与 \texttt{one\_hot\_value} 按同一映射生成 $(B,16,4,4)$ 张量，与式 \eqref{eq:value-enc} 一致。
+
+\subsection{全局嵌入分支（FC Global Embedding）}
+\label{sec:network:global}
+
+先沿通道维拼接 value 与 position，再展平成一个向量：
+\[
+\hvec=\vecop\bigl([X^v;X^p]\bigr)\in\RR^{384},\qquad [X^v;X^p]\in\RR^{24\times4\times4},\quad \vecop:\RR^{24\times4\times4}\to\RR^{384}.
+\]
+（单个样本；批版本对每行独立应用，下同。）经过两层全连接：
+\begin{align}
+\tilde{\hvec}^{(1)} &= W_{g1}\hvec+\bvec_{g1}\in\RR^{32}, & \hvec^{(1)}&=\ReLU\bigl(\tilde{\hvec}^{(1)}\bigr), & W_{g1}&\in\RR^{32\times384},\ \bvec_{g1}\in\RR^{32},\\
+\tilde{\hvec}^{(2)} &= W_{g2}\hvec^{(1)}+\bvec_{g2}\in\RR^{128}, & \hvec^{(2)}&=\Sigm\bigl(\tilde{\hvec}^{(2)}\bigr), & W_{g2}&\in\RR^{128\times32},\ \bvec_{g2}\in\RR^{128},
+\end{align}
+其中 $\ReLU(t)=\max(0,t)$、$\Sigm(t)=1/(1+e^{-t})$（逐元素）。将 $\hvec^{(2)}\in\RR^{128}$ 按行优先（channel 优先）重塑为 $8$ 个 $4\times4$ 通道：
+\[
+E=\operatorname{reshape}_{8\times4\times4}\bigl(\hvec^{(2)}\bigr)\in\RR^{8\times4\times4},\qquad
+E_{j,r,c}=\hvec^{(2)}_{16j+4r+c},\quad j=0,\dots,7.
+\]
+这就是 \textbf{global embedding}：它由整张棋盘的 value 与 position 特征经全连接网络产生，再被视作 $8$ 个空间通道。最后把它与原始 value 拼接，得到 CNN 的输入
+\[
+U=[X^v;E]\in\RR^{24\times4\times4}\quad(\text{批：}(B,24,4,4)),
+\]
+即前 16 个通道是 value one-hot，后 8 个通道是 global embedding。注意 position 张量只进入 FC 分支，不直接进入 CNN 输入；value 张量则既进入 FC 分支，又原样拼入 CNN 输入。若把卷积第一层的输入通道按 $0,\dots,23$ 编号，则 $U_{k}=x^{v}_{k}$（$k<16$），$U_{16+j}=E_j$（$j=0,\dots,7$）。
+
+\subsection{CNN22 主干与前向公式}
+\label{sec:network:backbone}
+
+设单个样本（省略 batch 维；批版本沿第 0 维并行）的 CNN 输入为 $U\in\RR^{24\times4\times4}$。主干为两层无 padding、$2\times2$ 核、步长 1 的卷积与两层全连接，均使用 ReLU：
+\begin{align}
+H^{(1)}_{o,r,c} &= \ReLU\!\left(b^{(1)}_{o}+\sum_{k=0}^{23}\sum_{i=0}^{1}\sum_{j=0}^{1}W^{(1)}_{o,k,i,j}\,U_{k,r+i,c+j}\right),
+& o&=0,\dots,255,\ r,c\in\{0,1,2\}, \label{eq:conv1}\\
+H^{(2)}_{o,r,c} &= \ReLU\!\left(b^{(2)}_{o}+\sum_{k=0}^{255}\sum_{i=0}^{1}\sum_{j=0}^{1}W^{(2)}_{o,k,i,j}\,H^{(1)}_{k,r+i,c+j}\right),
+& o&=0,\dots,511,\ r,c\in\{0,1\}. \label{eq:conv2}
+\end{align}
+其中 $W^{(1)}\in\RR^{256\times24\times2\times2}$、$b^{(1)}\in\RR^{256}$，$W^{(2)}\in\RR^{512\times256\times2\times2}$、$b^{(2)}\in\RR^{512}$。空间尺寸由 $(4-2)/1+1=3$ 与 $(3-2)/1+1=2$ 得到：$H^{(1)}\in\RR^{256\times3\times3}$，$H^{(2)}\in\RR^{512\times2\times2}$。将其按 NCHW 展平：
+\[
+\phi=\vecop\bigl(H^{(2)}\bigr)\in\RR^{2048},\qquad \phi_{4o+2r+c}=H^{(2)}_{o,r,c}.
+\]
+再经过两层全连接（权重 $W_{d1}\in\RR^{1024\times2048}$、$W_{d2}\in\RR^{256\times1024}$，偏置 $b_{d1}\in\RR^{1024}$、$b_{d2}\in\RR^{256}$）：
+\begin{align}
+\tilde{\dvec}^{(1)} &= W_{d1}\phi+b_{d1}\in\RR^{1024}, & \dvec^{(1)}&=\ReLU\bigl(\tilde{\dvec}^{(1)}\bigr),\\
+\tilde{\dvec}^{(2)} &= W_{d2}\dvec^{(1)}+b_{d2}\in\RR^{256}, & \dvec^{(2)}&=\ReLU\bigl(\tilde{\dvec}^{(2)}\bigr).
+\end{align}
+最后是线性输出头。两种方法的唯一结构差别在这里：
+\[
+\text{方法 A：}\quad V_\theta(z)=W_h\dvec^{(2)}+b_h\in\RR,\qquad W_h\in\RR^{1\times256},\ b_h\in\RR;
+\]
+\[
+\text{方法 B：}\quad Q_\theta(s,\cdot)=W_h\dvec^{(2)}+b_h\in\RR^4,\qquad W_h\in\RR^{4\times256},\ b_h\in\RR^4,
+\]
+其中方法 B 的四个分量按固定顺序 $[\mathrm{UP},\mathrm{RIGHT},\mathrm{DOWN},\mathrm{LEFT}]$ 排列，即第 $a$ 个分量是 $Q_\theta(s,a)$（$a=0,1,2,3$）。方法 A 的输入是 afterstate $z$ 的指数棋盘，方法 B 的输入是真实状态 $s$ 的指数棋盘；两者使用同一式 \eqref{eq:value-enc}–\eqref{eq:position-enc} 编码。表 \ref{tab:shapes} 给出逐层形状与参数量核对。
+
+
+\begin{table}[H]
+\centering
+\caption{FC-CNN + Global Embedding 逐层形状与参数量核对（省略 batch 维）。共享骨干 $2{,}926{,}752$；方法 A 总计 $2{,}927{,}009$，方法 B 总计 $2{,}927{,}780$，相差 771。}
+\label{tab:shapes}
+\scriptsize
+\setlength{\tabcolsep}{4pt}
+\renewcommand{\arraystretch}{1.1}
+\begin{tabular}{@{}l l r r r@{}}
+\toprule
+模块（代码属性） & 运算与输出形状 & 权重数 & 偏置数 & 合计 \\
+\midrule
+\texttt{global\_fc1} & $384\to32$，ReLU；$(32)$ & $12{,}288$ & $32$ & $12{,}320$ \\
+\texttt{global\_fc2} & $32\to128$，Sigmoid；$(128)$ & $4{,}096$ & $128$ & $4{,}224$ \\
+\texttt{conv1} & $\Conv(24,256,k{=}2,s{=}1,p{=}0)$+ReLU；$(256,3,3)$ & $24{,}576$ & $256$ & $24{,}832$ \\
+\texttt{conv2} & $\Conv(256,512,k{=}2,s{=}1,p{=}0)$+ReLU；$(512,2,2)$ & $524{,}288$ & $512$ & $524{,}800$ \\
+\texttt{dense1} & $2048\to1024$，ReLU；$(1024)$ & $2{,}097{,}152$ & $1{,}024$ & $2{,}098{,}176$ \\
+\texttt{dense2} & $1024\to256$，ReLU；$(256)$ & $262{,}144$ & $256$ & $262{,}400$ \\
+\midrule
+\multicolumn{2}{@{}l}{共享骨干合计（以上 6 个模块）} & $2{,}924{,}544$ & $2{,}208$ & $2{,}926{,}752$ \\
+\midrule
+\texttt{head}（方法 A，$d=1$） & $256\to1$；$(1)$ & $256$ & $1$ & $257$ \\
+\texttt{head}（方法 B，$d=4$） & $256\to4$；$(4)$ & $1{,}024$ & $4$ & $1{,}028$ \\
+\midrule
+\multicolumn{4}{@{}l}{方法 A：$V_\theta(z)$（标量头）总参数} & $2{,}927{,}009$ \\
+\multicolumn{4}{@{}l}{方法 B：$Q_\theta(s,\cdot)$（四动作头）总参数} & $2{,}927{,}780$ \\
+\multicolumn{4}{@{}l}{差值：$(4-1)\times256+(4-1)$} & $771$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+由表 \ref{tab:shapes} 逐项相加：共享骨干权重 $2{,}924{,}544$ + 偏置 $2{,}208$ = $2{,}926{,}752$；加标量头 $257$ 得方法 A 的 $2{,}927{,}009$，加四维头 $1{,}028$ 得方法 B 的 $2{,}927{,}780$，差 $771=768+3$（多 768 个权重与 3 个偏置）。该结果由 \texttt{count\_parameters} 与测试断言核对；若不一致，应检查拼接次数、通道数、padding 或 FC 输入维数。
+
+\subsection{参数初始化}
+\label{sec:network:init}
+
+按 2048 值网络文献的 CNN22 设置，FC-CNN 的\textbf{所有}可训练层（所有 \texttt{Linear} 与 \texttt{Conv2d} 的权重和偏置，包括输出头）都采用相同的截断正态初始化：
+\[
+W,\ b\ \sim\ \mathcal{TN}\bigl(\mu=0,\ \sigma=0.1;\ [-0.2,\,0.2]\bigr),
+\]
+即均值为 $0$、标准差参数为 $0.1$、在 $\pm2\sigma=\pm0.2$ 处截断的正态分布（密度 $f(x)\propto\exp(-x^2/(2\sigma^2))$，支撑集 $[-0.2,0.2]$）。实现调用 \texttt{torch.nn.init.trunc\_normal\_}（\texttt{mean=0.0, std=0.1, a=-0.2, b=0.2}），由 \texttt{initialize\_truncated\_normal} 遍历模型内的每个 \texttt{Linear}/\texttt{Conv2d} 统一施加；配置键为 \texttt{model.init=truncated\_normal}、\texttt{init\_mean=0.0}、\texttt{init\_std=0.1}、\texttt{init\_truncate\_sigma=2.0}。网络中没有 BatchNorm、LayerNorm、Dropout 或残差连接。
+
+% =============================================================================
+\section{方法 A：FC-CNN + Global Embedding + TD-afterstate}
+\label{sec:td-afterstate}
+% =============================================================================
+
+方法 A 用 \texttt{FCCNNGlobal(output\_dim=1)} 作为 afterstate 值函数 $V_\theta$，以 TD-afterstate 目标做半梯度学习，决策用 1-ply 贪心；无独立 target network、无经验回放、无显式探索。训练数据由 5 条确定性生成器流按 FIFO 顺序产生，以连续 $1{,}024$ 个转移为一个 batch 更新。
+
+\subsection{afterstate 值函数与 1-ply 贪心策略}
+\label{sec:td-afterstate:policy}
+
+$V_\theta:\{0,\dots,15\}^{16}\to\RR$ 的输入为 afterstate $z=f(s,a)$（按 §\ref{sec:network:encoding} 编码），输出标量，目标逼近
+\[
+V^{*}_{\after}(z)=\sum_{s'\in\Scal}P_{\spawn}(s'\mid z)\one[s'\notin\Tcal]\max_{a\in\Acal(s')}\Bigl[r(s',a)+V^{*}_{\after}\bigl(f(s',a)\bigr)\Bigr].
+\label{eq:afterstate-bellman}
+\]
+在 $z$ 处先恰做一次 spawn 得 $s'$（终局则后续为 0），再在 $s'$ 选 $a$、取奖励并到达 $f(s',a)$：这是 afterstate 形式的 Bellman 最优方程，spawn 期望已在值函数内，动作选择只涉及确定性 afterstate。在真实状态 $s$ 上，对每个 $a\in\Acal(s)$ 计算 1-ply 动作分
+\[
+Q^{1\text{-ply}}_\theta(s,a)=r(s,a)+V_\theta\bigl(f(s,a)\bigr),\qquad
+\pi_\theta(s)=\argmax_{a\in\Acal(s)}Q^{1\text{-ply}}_\theta(s,a).
+\label{eq:greedy-a}
+\]
+枚举 $\Acal(s)$，用既有规则算每个动作的确定性 afterstate 与奖励，用网络评价 $V_\theta(z)$，取 $r+V$ 最大的合法动作。这里无 Expectimax/MCTS 或更深搜索：动作只向前看一步，spawn 的期望已折入 $V_\theta$（式 \eqref{eq:afterstate-bellman}）；这不是对 spawn 分布的显式求和，也不是多层展开。若 $V_\theta$ 精确满足式 \eqref{eq:afterstate-bellman}，则式 \eqref{eq:greedy-a} 的贪心策略最优（标准 Bellman 最优性论证）。
+
+\textbf{平局处理。}对精确相等的最大值（浮点下尤其初始化附近或对称局面可能发生），收集所有并列的合法动作；若多于一个，则从该槽位/该局的 SplitMix64 平局流抽一个 64 位随机数，选 $rnd\bmod|\text{ties}|$ 对应的动作，且只在发生平局时推进流。生成器每槽位、评测每局均有独立平局流；同一规则用于生成时的动作选择、$a_{t+1}$ 选择与评测（\path{src/deep_rl/rollout.py} 的 \texttt{td\_choose\_actions}、\path{src/deep_rl/agents/common.py} 的 \texttt{select\_best\_action}）。
+
+\textbf{行为策略。}训练行为策略即式 \eqref{eq:greedy-a} 的纯贪心，无 $\varepsilon$-greedy 或其他显式探索；数据多样性来自随机初始状态与随机落子（与 2014 一致）。达到 $2048$ 后继续游戏，贪心策略不因「已获胜」而改变。
+
+\subsection{TD-afterstate 目标}
+\label{sec:td-afterstate:target}
+
+对转移生成时刻 $t$：生成器在 $s_t$ 按式 \eqref{eq:greedy-a} 选 $a_t$，得 $z_t=f(s_t,a_t)$、$r_t=r(s_t,a_t)$；环境在 $z_t$ 上恰做一次 spawn 得 $s_{t+1}\sim P_{\spawn}(\cdot\mid z_t)$，令 $d_t=\one[s_{t+1}\in\Tcal]$。若 $d_t=1$，定义 $y_t=0$；若 $d_t=0$，在 $s_{t+1}$ 上按同一贪心规则（当前权重快照）计算
+\[
+a_{t+1}=\argmax_{a\in\Acal(s_{t+1})}\Bigl[r(s_{t+1},a)+V_\theta\bigl(f(s_{t+1},a)\bigr)\Bigr],\quad
+z_{t+1}=f(s_{t+1},a_{t+1}),\quad r_{t+1}=r(s_{t+1},a_{t+1}),
+\]
+并定义 $y_t=r_{t+1}+\gamma V_\theta(z_{t+1})$（$\gamma=1.0$）。合并写为
+\[
+y_t=(1-d_t)\Bigl[r(s_{t+1},a_{t+1})+V_\theta\bigl(f(s_{t+1},a_{t+1})\bigr)\Bigr],
+\label{eq:td-target}
+\]
+$d_t=1$ 时括号内不使用。式 \eqref{eq:td-target} 即 TD-afterstate 目标：$V_\theta(z_t)$ 拟合「从 $z_t$ 出发先 spawn 再贪心行动到终局」的期望累计奖励；它向前自举一步到 $s_{t+1}$，只对 $z_t$ 预测，是式 \eqref{eq:afterstate-bellman} 右边的单样本（单次 spawn）估计。三个关键语义：
+\textbf{(i) 当前奖励 $r_t$ 不进入 target}——$r_t$ 属于产生 $z_t$ 的过去动作，只在动作评价 $r_t+V_\theta(z_t)$ 中使用；target 使用\textbf{下一动作}奖励 $r_{t+1}$，否则会重复计入。
+\textbf{(ii) 终局处理}——spawn 后 $s_{t+1}$ 终局则之后无动作无奖励，$y_t=0$；该转移仍是有效样本，要求 $V_\theta(z_t)\to0$，不做下一动作 argmax，队列的后继 afterstate/奖励用零占位、由终局标志把 target 置 0。
+\textbf{(iii) spawn 只执行一次}——$s_{t+1}$ 是环境中真实的一次 spawn，$a_{t+1},z_{t+1}$ 确定性，不再 spawn；式 \eqref{eq:td-target} 是单步自举，不是多步或蒙特卡洛回报。
+
+\textbf{实现中的 target。}一次 optimizer update 的输入为 $1{,}024$ 条 FIFO batch。设第 $k$ 次更新前的在线参数为 $\theta^{(k)}$，则
+\[
+\hat y^{(k)}_t=(1-d_t)\Bigl(r_{t+1}+\gamma V_{\theta^{(k)}}(z_{t+1})\Bigr)
+\]
+在 \texttt{torch.no\_grad()} 下由当前模型对 $z_{t+1}$ 前向得到并 detach，预测 $V_{\theta^{(k)}}(z_t)$ 在同一次更新步中带梯度计算（target 前向在 no\_grad 下单独执行）；终局行由 \texttt{torch.where(terminal, 0, y)} 强制为 $0$（全零占位的 next afterstate 前向结果被丢弃）。这里\textbf{没有独立 target network}：target 与预测共用更新前的同一权重快照 $\theta^{(k)}$，只是 target 一侧被 stop-gradient 截断；更新后 $\theta^{(k+1)}$ 生效。生成器保存的 $a_{t+1},z_{t+1}$ 由生成该转移时的在线权重快照决定（\S\ref{sec:td-afterstate:sampling}），而 target 数值 $V_{\theta^{(k)}}(z_{t+1})$ 由 trainer 更新时重新前向计算。由于单进程共享在线模型且更新只在 rollout 轮间进行，通常 $\theta^{(k)}$ 即该轮开始时的发布权重；若一轮后连续多做几次更新，各次预测与 target 均用各自更新前的当前 $\theta^{(k)}$。这不同于冻结的 target network，不能混称。
+
+\subsection{损失函数、stop-gradient 与半梯度更新}
+\label{sec:td-afterstate:loss}
+
+对 $B=1024$ 的 batch $\{(z^{(i)}_t,r^{(i)}_{t+1},z^{(i)}_{t+1},d^{(i)}_t)\}_{i=1}^B$，
+\[
+L(\theta)=\frac{1}{2B}\sum_{i=1}^{B}\Bigl(V_\theta\bigl(z^{(i)}_t\bigr)-\sg\bigl(y^{(i)}_t\bigr)\Bigr)^2,\qquad \sg(y)=y.\texttt{detach()},
+\]
+\[
+\nabla_\theta L(\theta)=\frac{1}{B}\sum_{i=1}^{B}\Bigl(V_\theta\bigl(z^{(i)}_t\bigr)-\sg\bigl(y^{(i)}_t\bigr)\Bigr)\nabla_\theta V_\theta\bigl(z^{(i)}_t\bigr).
+\label{eq:td-semi-gradient}
+\]
+只有预测项进入梯度；target 中的 $V_\theta(z_{t+1})$ 与已固定的 $a_{t+1}$ 即使形式上依赖 $\theta$ 也不求导。这是\textbf{半梯度} TD(0)：目标被视为常数，故上式不是平方损失的精确全梯度，而是 Bellman 目标的随机半梯度近似（把 2014 的 n 元组线性表换成深度网络、改用批量 Adam）；本文不声明一般收敛速率或全局最优性。每次 update 对全部参数执行一次 Adam：$m_k=\beta_1m_{k-1}+(1-\beta_1)g_k$，$v_k=\beta_2v_{k-1}+(1-\beta_2)g_k^2$，$\hat m_k=m_k/(1-\beta_1^k)$，$\hat v_k=v_k/(1-\beta_2^k)$，$\theta_k=\theta_{k-1}-\eta\hat m_k/(\sqrt{\hat v_k}+\epsilon)$；$\eta=10^{-3}$、$\beta_1=0.9$、$\beta_2=0.999$、$\epsilon=10^{-7}$，$m_0=v_0=0$。损失为 MSE、目标不缩放（实现为 \texttt{0.5 * torch.mean((current - y) ** 2)}）；$\frac12$ 是固定常数因子，被 Adam 的尺度不变性基本吸收。无学习率衰减、无梯度裁剪，每个 batch 一次梯度步。2014 的 $\alpha=0.0025$ 是 LUT 加性更新系数，\textbf{不是}这里的 Adam 学习率；$10^{-3}$ 来自 2048 值网络文献（\S\ref{sec:td-afterstate:literature}）。
+
+\subsection{数据生成、FIFO 队列与训练时序}
+\label{sec:td-afterstate:sampling}
+
+\textbf{5 条确定性生成器流与 80 个并发槽位。}实际实现（\path{src/deep_rl/rollout.py} 的 \texttt{TDAfterstateRollout}）不是 5 个操作系统线程，而是单进程内 5 条相互独立的 SplitMix64 生成器流，每条管理 16 个并发槽位（\texttt{games\_per\_worker=16}，共 80 个槽位）；所有活动槽位逐轮锁步，并用一次批量 GPU 前向同时评估候选 afterstate。这满足「5 个各自确定性 RNG stream 的生成器」语义并提高吞吐；每个槽位维护自己的棋盘、分数、步数、随机落子流与平局流。初始化
+\[
+\text{worker\_state}[w]=\texttt{mix\_seed}(\texttt{train\_seed},0x57EAD,w,0xC0FFEE),\qquad w=0,\dots,4,
+\]
+每个新对局从所属 worker 流依次取 \texttt{game\_seed} 与 \texttt{tie\_seed}；前者用于初始两子与全部 spawn，后者用于平局（$rnd\bmod e$ / $rnd2\bmod10$，\S\ref{sec:impl:rng}）。初始棋盘为空棋盘连续两次随机落子；终局后该槽位从同一条流领新种子开新局，直到 500,000 局。
+
+\textbf{一轮 rollout 的顺序。}每轮所有活动槽位：(1) 枚举 $\Acal(s_t)$ 的 $(z_a,r_a)$（跳过非法动作；复用 2014 内核 \texttt{apply\_move\_nb}），把本轮候选 afterstate 批量编码、用轮开始时的在线权重快照前向 $V_\theta(z_a)$，按式 \eqref{eq:greedy-a} 与种子平局选 $a_t$；(2) 执行 $a_t$：$z_t=f(s_t,a_t)$、$r_t=r(s_t,a_t)$，用该槽位随机流恰好做一次 spawn 得 $s_{t+1}$，更新分数/步数/流状态；(3) 若 $s_{t+1}\in\Tcal$，立即发出终局转移（后继奖励 $0$、后继 afterstate 全零占位、\texttt{terminal=True}），记录本局并 \texttt{completed}$+1$，该槽位重开新局；(4) 否则暂挂 pending；等所有槽位完成本轮 spawn 后，用\textbf{同一快照}对新状态 $s_{t+1}$ 批量枚举、前向并贪心选 $a_{t+1}$，得 $z_{t+1}=f(s_{t+1},a_{t+1})$、$r_{t+1}=r(s_{t+1},a_{t+1})$，把上一时刻的 pending 转移补全为 $(z_t,r_{t+1},z_{t+1},\texttt{False})$；这个 $a_{t+1}$ 是下一轮该槽位要执行的动作。每槽位每轮恰发一个转移，字段为
+\[
+\boxed{(z_t,\ r_{t+1},\ z_{t+1},\ \texttt{terminal})}
+\]
+（uint8 指数 $(16,)$、float32、uint8 指数 $(16,)$、bool）。其中\textbf{没有}当前奖励 $r_t$ 与状态 $s_t$：$r_t$ 只用于分数与动作评价；TD 目标只需 $z_t,z_{t+1},r_{t+1}$ 与终局标志。终局行的零占位在训练时被终局标志覆盖为 $y=0$。
+
+\textbf{权重发布与 FIFO。}单进程内生成器与 trainer 共享同一在线模型：轮内只前向，故轮内所有候选评价、贪心与 pending 补全用同一份快照；轮后 trainer 更新，更新后的权重对下一轮立即生效（同一轮一致、轮间可变）；评测在暂停时用当前权重且不修改它。所有转移按「轮次先后、同轮槽号升序」追加到 \texttt{AfterstateFIFOQueue}（容量 $16{,}384$ 的环形缓冲，严格 FIFO，见 \path{src/deep_rl/buffers/afterstate_queue.py}）；trainer 每次从队头弹出\textbf{连续 1,024 条}（\texttt{batch1K}）组成 batch，不打乱、不优先、无 n-step、无 8 折对称增强；不足 1,024 条则等下一轮。每个 batch 恰触发一次 optimizer update；队列按生成顺序消费，不是可随机访问的 replay buffer。
+
+\textbf{精确的 10,000 局边界。}评测点要求 $0,10{,}000,\dots,500{,}000$ 局处恰好暂停，而一轮可能同时结束多局。trainer 在 \texttt{completed}$+G<$ 下一评测点时持续正常轮；否则调用 \texttt{rollout.begin\_drain(next\_target)} 冻结其余槽位，并反复执行 \texttt{run\_round(restart=False)}，只让前 $need=\text{target}-\text{completed}$ 个活动槽位继续到各自终局，使 \texttt{completed} 精确等于 target；drain 期间的转移照常入队、参与训练。随后评测；\texttt{resume\_after\_drain()} 为在 drain 中完赛的槽位从 worker 流开新局，并恢复被冻结槽位的进行中对局。最终 500,000 局后不再开新局。这样局数与横坐标精确，不因批量采样多训或少训。
+
+\textbf{统计量。}\texttt{completed} 是 5 条流完成局数之和；\texttt{env\_steps} 是合法动作总数；\texttt{generated\_positions} 是发出的 afterstate 转移数；\texttt{optimizer\_updates} 是 Adam 更新次数。对方法 A，每个有效动作恰对应一个转移，故 \texttt{env\_steps}=\texttt{generated\_positions}（各轮活动槽位数之和），而 \texttt{optimizer\_updates} 等于实际弹出的 1,024 条 batch 数。评测局与评测动作不计入。训练结束时队列中可能残留不足 1,024 条的转移，它们不再触发更新（摘要中记录 \texttt{queue\_length\_at\_end}）。
+
+\subsection{文献来源、超参与协议边界}
+\label{sec:td-afterstate:literature}
+
+固定超参来自两篇 2048 值网络工作：网络结构与 Global Embedding 来自 Wang 与 Matsuzaki（2022）\cite{wang2022}；训练设置继承 Matsuzaki（2021）\cite{matsuzaki2021} 的 CNN22 值网络与 batch1K 设置：Adam（$10^{-3}$、0.9、0.999、$10^{-7}$）、MSE 目标不缩放、$\mathcal{TN}(0,0.1^2;[-0.2,0.2])$ 初始化、batch $1{,}024$ 个 afterstates、5 generator + 1 trainer、FIFO 顺序消费（batch1K 而非 shuffle1K）。这些值在两个 YAML 中写死并由 \path{src/deep_rl/config_io.py} 校验，训练中不搜索、不修改、不静默回退。
+
+\textbf{文献边界。}Matsuzaki（2021）的最佳长训配置含 restart 与 S-jump；Wang 与 Matsuzaki（2022）的 FC-CNN 训练预算为 $5\times10^{8}$ 个动作（不是 500,000 局）并使用相应游戏特定技巧。本项目为保持 2014 的标准 episode/初始状态分布，\textbf{有意关闭 restart 与 S-jump/jump-start}，也不使用对称增强；预算 500,000 局、只训练一次，1-ply greedy 无搜索。因此这是「采用论文 FC-CNN 架构与已发表优化器/批次设置、在 2014 标准协议下的受控实验」，不是对 2022 论文全部训练 protocol 的逐字复现，不能声称复现其约 226,171 分成绩（详见 §\ref{sec:comparison:papers}）。2014 的 $\alpha=0.0025$ 是 LUT 更新系数，不能挪作 Adam 学习率；此处「restart」不是指本实现一局终局后正常开下一局。
+
+% =============================================================================
+\section{方法 B：FC-CNN + Global Embedding + Double DQN}
+\label{sec:double-dqn}
+% =============================================================================
+
+方法 B 使用与 A 相同的 FC-CNN + Global Embedding 骨干，但输出头为四维动作值，输入为随机落子后的\textbf{真实状态} $s$（不是 afterstate），并采用 online/target 双网络、$\varepsilon$-greedy 行为策略与均匀经验回放的 Double DQN。其目标直接逼近最优动作值
+\[
+Q^\pi(s,a)=\EE_\pi\Bigl[\sum_{k=t}^{T-1}\gamma^{k-t}r(s_k,a_k)\ \Big|\ s_t=s,\ a_t=a\Bigr],\qquad \gamma=1.0,
+\]
+以 $Q_\theta(s,\cdot)\in\RR^4$ 参数化，四个分量按 $a=0,1,2,3$ 对应 UP、RIGHT、DOWN、LEFT；决策时对合法动作取 $\argmax$（评测时 $\varepsilon=0$），仍是 1-ply，无期望展开或树搜索。
+
+\subsection{online/target 双网络与 Q 输出}
+\label{sec:double-dqn:networks}
+
+\textbf{online 网络 $\theta$} 为 \texttt{FCCNNGlobal(output\_dim=4)}，输入 $s$ 的 value one-hot $(B,16,4,4)$ 与 position $(B,8,4,4)$，输出 $(B,4)$：
+\[
+\qvec_\theta(s)=\bigl[Q_\theta(s,\mathrm{UP}),\,Q_\theta(s,\mathrm{RIGHT}),\,Q_\theta(s,\mathrm{DOWN}),\,Q_\theta(s,\mathrm{LEFT})\bigr]^\top\in\RR^4.
+\]
+\textbf{target 网络 $\theta^-$} 的结构、初始化与容量完全相同（同样 \texttt{output\_dim=4}、2,927,780 个参数，参数独立不共享）；训练开始时复制 online 参数（$\theta^-\leftarrow\theta$），target 设 \texttt{requires\_grad=False} 并处于 eval 模式。之后每 $C=10{,}000$ 次 optimizer update 执行\textbf{硬更新}
+\[
+\theta^-\leftarrow\theta\qquad\text{当 }k_{\text{opt}}\bmod 10{,}000=0,
+\]
+其中 $k_{\text{opt}}$ 是已完成的 optimizer update 次数（在该次更新完成后同步；初值 $\theta^-=\theta^{(0)}$）。两次同步之间 $\theta^-$ 固定，不存在软更新（$\tau<1$）或 EMA。target 只用于构造 TD 目标，从不用于行为动作选择；评测和 UI 推理使用 online 网络。于是「online 选动作、target 评价动作」在参数层面清晰分离。
+
+\subsection{行为策略：按有效环境动作退火的 $\varepsilon$-greedy}
+\label{sec:double-dqn:behavior}
+
+方法 B 的数据收集使用 masked $\varepsilon$-greedy。设当前累计的\textbf{有效环境动作}数为 $k$（即 \texttt{env\_steps}；非法动作不计入），探索率为
+\[
+\varepsilon_k=1.0-0.9\min\Bigl\{1,\ \frac{k}{1{,}000{,}000}\Bigr\}
+=\begin{cases}
+1.0-0.9\,k/10^6, & 0\le k\le 10^6,\\
+0.1, & k\ge 10^6.
+\end{cases}
+\label{eq:epsilon}
+\]
+即 $\varepsilon_0=1.0$，在前 $1{,}000{,}000$ 个有效环境动作内线性下降到 $0.1$，之后保持 $0.1$。退火变量是\textbf{有效环境动作数}，不是 episode 数或 optimizer update 数；非法动作不增加 $k$。一个 rollout 轮开始时按当时的 $k$ 计算 $\varepsilon_k$，该轮所有槽位共用这一个 $\varepsilon_k$；轮结束后 $k$ 增加本轮发出的转移数（活动槽位数）。
+
+对状态 $s$（$\Acal(s)\ne\varnothing$）：若 $\varepsilon_k>0$，以 SplitMix64 均匀数 $u\in[0,1)$ 判断探索——若 $u<\varepsilon_k$，则从 $\Acal(s)$ 中\textbf{均匀}随机选一个合法动作（再抽一数取模 $|\Acal(s)|$）；否则在合法动作上取贪心 $a=\argmax_{a'\in\Acal(s)}Q_\theta(s,a')$，多个合法动作 Q 值严格相等时用该槽位的种子平局流在并列者中均匀选择（只有平局时消耗平局随机数）。若 $\varepsilon_k=0$（评测/推理），不消耗探索随机数，直接进入贪心分支。两种分支都只从 $\Acal(s)$ 中选动作，非法动作永不执行。该行为策略即
+\[
+\pi^{\varepsilon_k}_\theta(a\mid s)=
+\begin{cases}
+\dfrac{\varepsilon_k}{|\Acal(s)|}+\bigl(1-\varepsilon_k\bigr)\one\bigl[a=\pi^{\text{greedy}}_\theta(s)\bigr], & a\in\Acal(s),\\[4pt]
+0, & a\notin\Acal(s),
+\end{cases}
+\]
+其中贪心动作的并列按上述种子规则处理。评测使用独立路径 \texttt{evaluate\_double\_dqn} 并显式传 $\varepsilon=0$，故为纯贪心 1-ply；它不写 replay、不做梯度更新、不改变模型，也不消耗训练随机数（\S\ref{sec:eval}）。
+
+\subsection{Double DQN 目标与损失}
+\label{sec:double-dqn:target}
+
+一次有效环境动作 $a_t\in\Acal(s_t)$ 后，环境执行滑合并并做一次随机 spawn，得到 $s_{t+1}$ 与奖励 $r_t=r(s_t,a_t)$；记 $d_t=\one[s_{t+1}\in\Tcal]$ 为终局标志，$m_{t+1}(a')=\one[a'\in\Acal(s_{t+1})]$ 为下一状态的合法动作 mask。目标定义为
+\[
+a^*_t=\argmax_{a'\in\Acal(s_{t+1})}Q_\theta(s_{t+1},a'),\qquad
+y_t=\begin{cases}
+r_t, & d_t=1,\\[2pt]
+r_t+\gamma\,Q_{\theta^-}\bigl(s_{t+1},a^*_t\bigr), & d_t=0,
+\end{cases}
+\qquad \gamma=1.0.
+\label{eq:ddqn-target}
+\]
+实现上把非法动作的 online Q 值置为 $-\infty$（\texttt{masked\_fill(..., torch.finfo(dtype).min)}）后再取 $\argmax$，即只允许 $a'\in\Acal(s_{t+1})$：
+\[
+a^*_t=\argmax_{a'\in\{0,1,2,3\}}\Bigl[Q_\theta(s_{t+1},a')-\infty\cdot\one[a'\notin\Acal(s_{t+1})]\Bigr].
+\]
+每个非终局转移必须满足 $\Acal(s_{t+1})\ne\varnothing$；若某个非终局转移的 next mask 全为假，训练器抛出\textbf{环境一致性错误}（\texttt{environment consistency error}），而不是静默取任意动作。终局转移的 next mask 允许全为假：此时不进行语义上的 argmax、不读取 $Q_{\theta^-}$，直接取 $y_t=r_t$；实现中终局行的 $a^*$ 用 0 占位、参与 gather 的 $Q_{\theta^-}$ 由 \texttt{torch.where(done, 0, ·)} 清零，等价于上述分段定义。这里 $r_t$ 是进入 $s_{t+1}$ 的那一步奖励（对 Q 学习即 transition 的即时奖励），与式 \eqref{eq:td-target} 的 afterstate 目标使用「下一动作奖励」不同——方法 B 学的是 $Q(s,a)$，即时奖励属于被评价的 $(s_t,a_t)$ 对。
+
+\textbf{Double DQN 的要点。}标准 DQN 用 target 网络同时完成动作选择与评价：$y=r+\gamma\max_{a'}Q_{\theta^-}(s',a')$；Double DQN（van Hasselt 等，2016）\cite{hasselt2016} 把二者解耦：online 在合法动作中选 $a^*=\argmax_{a'}Q_\theta(s',a')$，target 评价 $Q_{\theta^-}(s',a^*)$。这缓解 $\max$ 算子对估计噪声的正向偏差（过估计），代价只是多一次 online 前向（实际实现中与 $Q_\theta(s,a)$ 合并为一次批量前向）。$\theta^-$ 只评价不选择；目标值在 \texttt{torch.no\_grad()} 下计算并 detach，不向 target 或 online 的 $a^*$ 路径反传。
+
+对 $B=32$ 条均匀采样的转移 $\{(s_i,a_i,r_i,s'_i,d_i,m_i)\}_{i=1}^B$，损失为
+\[
+L(\theta)=\frac{1}{B}\sum_{i=1}^{B}\Bigl(Q_\theta(s_i,a_i)-y_i\Bigr)^2,
+\qquad
+y_i=\begin{cases}
+r_i, & d_i=1,\\
+r_i+\gamma Q_{\theta^-}\bigl(s'_i,a^*_i\bigr), & d_i=0,
+\end{cases}
+\label{eq:ddqn-loss}
+\]
+$a^*_i$ 由 online 网络按式 \eqref{eq:ddqn-target} 在 $s'_i$ 的合法动作中选出。三个细节：只对实际执行过的 $a_i$ 的 $Q_\theta(s_i,a_i)$ 求梯度；$y_i$ 全部在 \texttt{no\_grad} 中计算且 target 参数 requires-grad 为假；损失是均方误差（\texttt{torch.mean((q\_sa - y) ** 2)}），无 $\frac12$ 系数、无 reward clipping、无归一化。实际训练步（\path{src/deep_rl/torch_engine.py} 的 \texttt{DDQNTrainStep}）把 $s,s'$ 拼成一批做一次 online 前向得到 $Q_\theta(s,\cdot)$ 与 $Q_\theta(s',\cdot)$，用同一 online Q 的 masked argmax 选 $a^*$、用 target 对 $s'$ 前向取 $Q_{\theta^-}(s',a^*)$，反向并做 RMSprop；更新前先校验非终局 next mask 非空。纯函数参考实现位于 \path{src/deep_rl/targets.py}（\texttt{double\_dqn\_target/loss}、\texttt{validate\_next\_legal\_mask}），供测试独立验证「online 选动作、target 评价、done 不做 argmax、非法动作被 mask、非终局空 mask 报错、no\_grad」。
+
+\subsection{经验回放、warmup、目标同步与 RMSprop}
+\label{sec:double-dqn:replay}
+
+\textbf{回放存储。}每个转移为 $(s,a,r,s',\texttt{done},\texttt{next\_legal\_mask})$：$s,s'$ 是真实状态（spawn 后）的 16 个 uint8 指数；$a\in\{0,1,2,3\}$ 为 uint8；$r$ 为 float32 原始合并奖励；\texttt{done} 为 bool；\texttt{next\_legal\_mask} 为 $\{0,1\}^4$ bool，标记 $s'$ 的合法动作（终局全假）。回放缓冲区是容量 $N=1{,}000{,}000$ 的环形缓冲（\path{src/deep_rl/buffers/replay_buffer.py} 的 \texttt{UniformReplayBuffer}），新转移覆盖旧转移。为控制内存，只存紧凑数组（两份 $(N,16)$ uint8 棋盘、动作 uint8、奖励 float32、done bool、mask $(N,4)$ bool，合计约 $42$ MB），采样后再对小批量实时生成 one-hot 张量，不预存浮点 one-hot 状态。采样为均匀\textbf{有放回}采样（\texttt{rng.integers(0, size, size=B)}），采样 RNG 为独立 PCG64 \texttt{Generator}，种子为 \texttt{mix\_seed(train\_seed, 0x5A11)}，状态随 checkpoint 保存；不使用 PER、重要性权重、n-step 回报、dueling、frame stack/action repeat、对称增强、restart 或 S-jump。
+
+\textbf{warmup 与更新频率。}回放从训练开始就接收转移；累计写入未达到 $W=50{,}000$ 时不做任何 optimizer update。设一轮结束后累计有效环境动作为 $k$，应完成的累计更新数为
+\[
+U(k)=\begin{cases}
+0, & k<W,\\[2pt]
+\left\lfloor\dfrac{k-W}{E}\right\rfloor, & k\ge W,
+\end{cases}
+\qquad W=50{,}000,\ E=4.
+\label{eq:due-updates}
+\]
+trainer 在本轮结束后执行 $U(k)-k_{\text{opt}}$ 次更新，每次从回放中均匀抽 $B=32$ 条转移做一个 RMSprop 步。也就是 warmup 完成后平均每 4 个有效环境动作对应 1 次 optimizer update；更新是「按累计欠账补齐」，不是每步固定触发；同一轮后可能补做多次。warmup 期间回放仍积累；$k=50{,}000$ 时 update 数为 0，$k=50{,}004$ 时开始第 1 次更新。
+
+\textbf{目标网络同步。}每完成一次 optimizer update，$k_{\text{opt}}\leftarrow k_{\text{opt}}+1$；当 $k_{\text{opt}}\bmod 10{,}000=0$ 时硬同步 $\theta^-\leftarrow\theta$。初值 $\theta^-=\theta$（第 0 次同步）；前 $10{,}000$ 次 update 内 target 保持初始参数，第 $10{,}000$ 次更新完成后变为当时的新参数，之后每 $10{,}000$ 次同步一次。同步计数与 update 计数写入 checkpoint 与 run summary。计数口径是 \textbf{optimizer updates}（Mnih 等 2015 的 Extended Data Table 1 亦按 parameter updates 计），不是 environment steps 或 games。
+
+\textbf{RMSprop 更新。}对在线参数 $\theta$（target 不参与优化），每次 update 的梯度 $g_k=\nabla_\theta L(\theta_{k-1})$，RMSprop（PyTorch 口径）执行
+\[
+v_k=\alpha\,v_{k-1}+(1-\alpha)\,g_k^2,\qquad
+\theta_k=\theta_{k-1}-\eta\,\frac{g_k}{\sqrt{v_k}+\epsilon},
+\]
+固定 $\eta=2.5\times10^{-4}$、$\alpha=0.95$、$\epsilon=0.01$、momentum $=0$（无 momentum buffer；权重衰减 0、centered False），$v_0=0$，逐元素。注意 PyTorch RMSprop 的 $\epsilon$ 在平方根之外（$\sqrt{v_k}+\epsilon$），与某些把 $\epsilon$ 放进根号的实现不同。优化器以 \texttt{capturable=self.use\_graph}、\texttt{foreach=bool(self.use\_graph)} 构造（仅 CUDA graph 路径为 True），在 CUDA graph 下运行固定 $32$ 条 batch，公式与 eager 相同（\S\ref{sec:impl:graph}）。无学习率衰减、无梯度裁剪、无参数搜索。
+
+\textbf{采样时序与 10k 边界。}每轮 rollout 用轮开始时的 online 快照与按当时 $k$ 计算的 $\varepsilon_k$ 收集 $G$ 个转移（活动槽位数，通常 $80$），写入回放并令 $k\leftarrow k+G$；随后按式 \eqref{eq:due-updates} 补齐更新并在每次 update 后检查 target 同步。与 A 一样，trainer 在 \texttt{completed}$+G\ge$ 下一评测点时调用 \texttt{begin\_drain(target)}，冻结其余槽位、只让前 $need$ 个活动槽位跑完当前对局（drain 轮用 \texttt{run\_round(restart=False)}）；drain 轮的行为策略仍按当时 $k$ 的 $\varepsilon_k$ 退火（\textbf{不是} $\varepsilon=0$），转移照常入回放并触发应做的更新。评测用独立路径且 $\varepsilon=0$，不写回放、不改参数；评测后 \texttt{resume\_after\_drain()} 为完赛槽位重开新局并恢复冻结槽位。最终 500,000 局结束后保存并评测 final checkpoint；回放中最后的转移不必全部被采样（均匀有放回，容量 1,000,000）。
+
+\textbf{生成器与 A 的异同。}方法 B 的 \texttt{DoubleDQNRollout} 同样是 5 条独立 SplitMix64 worker 流 × 每条 16 个并发槽位（80 槽位）、逐轮锁步、批量前向；新局开始时每槽从所属 worker 流依次抽取 \texttt{game\_seed}、\texttt{tie\_seed}、\texttt{policy\_seed}（A 只抽前两个）。每轮对 80 个槽位的当前真实状态做一次 online $Q_\theta(s,\cdot)$ 批量前向（固定形状），按式 \eqref{eq:epsilon} 的 $\varepsilon_k$ 做 masked $\varepsilon$-greedy；执行动作、得到 $r_t$、做一次 spawn 得 $s_{t+1}$，并立即对 $s_{t+1}$ 的四个动作逐个用 2014 内核检查棋盘是否改变以得 \texttt{next\_legal\_mask}（终局则全假），写入 $(s_t,a_t,r_t,s_{t+1},d_t,m_{t+1})$。每轮的转移按槽号升序写入回放；与 A 的 FIFO 队列不同，回放采样会打乱顺序且覆盖旧数据，因此写入顺序只影响回放初始内容，不影响均匀采样的分布。单进程内生成器快照即轮开始时的 online 权重：轮内不更新，轮后 trainer 更新，新权重在下一轮生效。
+
+\subsection{参数来源、跨任务适配与局限}
+\label{sec:double-dqn:sources}
+
+2048 文献中没有公认的、针对 FC-CNN 结构的 Double DQN 最优超参数表。因此算法取自 van Hasselt 等（2016）\cite{hasselt2016} 的 Double DQN，稳定化配置取自 Mnih 等（2015）\cite{mnih2015} 的经典 DQN Atari 设置，并对 2048 必须不同之处显式覆盖；表 \ref{tab:ddqn-params} 列出固定值与来源/适配。
+
+\begin{table}[H]
+\centering
+\caption{方法 B 的固定超参数及其来源/适配。表中是 Double DQN 算法 + DQN Atari 稳定化配置对 2048 的一次性固定适配，不是 2048 专项最优参数；未做超参数搜索。}
+\label{tab:ddqn-params}
+\scriptsize
+\setlength{\tabcolsep}{3.5pt}
+\renewcommand{\arraystretch}{1.06}
+\begin{tabularx}{\textwidth}{@{}L{3.1cm}L{4.4cm}Y@{}}
+\toprule
+参数 & 主实验固定值 & 来源 / 适配说明 \\
+\midrule
+算法 & Double DQN & van Hasselt 等（2016）：online 选下一动作、target 评价 \\
+Target 同步 & 硬更新，每 $10{,}000$ 次 optimizer updates & Mnih 等（2015）Extended Data Table 1；按 parameter/optimizer updates 计数 \\
+Replay / batch / warmup & 容量 $10^6$；batch $32$；warmup $50{,}000$ transitions & Mnih 等（2015）；环形缓冲，均匀有放回采样 \\
+Optimizer & RMSprop：$\eta=2.5{\times}10^{-4}$，$\alpha=0.95$，$\epsilon=0.01$，momentum $=0$ & Mnih 等（2015）；momentum $=0$ 为常见 DQN RMSprop 约定，本项目明示 \\
+更新频率 & 每 $4$ 个有效环境动作 $1$ 次更新 & Mnih 等（2015）「每 4 帧一次」适配为「每 4 个有效环境动作一次」；warmup 后按式 \eqref{eq:due-updates} 补齐 \\
+探索 & $\varepsilon:1.0\to0.1$，前 $10^6$ 个有效环境动作线性退火，之后 $0.1$；评测 $\varepsilon=0$ & Mnih 等（2015）的帧计数适配为有效环境动作；评测 $\varepsilon=0$ 为本项目约定（对齐 2014 贪心评测） \\
+折扣 $\gamma$ & $1.0$ & \textbf{覆盖} Atari 的 $0.99$，对齐 2048 未折扣累计分数目标 \\
+Reward clipping & 关闭 & Atari 的 $[-1,1]$ 截断不适用于 2048 原始合并分数；保留原始 reward \\
+Frame stack / action repeat & 不适用，关闭 & 2048 每步直接输入单个棋盘；无帧堆叠、无动作重复 \\
+n-step / Dueling / PER & 关闭 & 主实验只测标准 Double DQN，不添加额外算法模块 \\
+权重初始化 & 同 A：$\mathcal{TN}(0,0.1^2;[-0.2,0.2])$，所有层 & 共用骨干与初始化设置（Matsuzaki 2021 的 CNN22 约定） \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\textbf{适配与局限。}DQN/Double-DQN 的 Atari 超参数是在图像输入、帧堆叠、动作重复与裁剪奖励下选出的；2048 的状态是显式离散棋盘，奖励尺度（$4,8,\dots$ 乃至数万）远大于 Atari 裁剪奖励，也没有「帧」的概念。因此 $\gamma=1.0$、关闭 reward clipping/frame stack/action repeat、把「每 4 帧」与探索退火改为「每 4 个有效环境动作」与「有效环境动作」都是对 2048 的显式适配。我们\textbf{不声称}表 \ref{tab:ddqn-params} 的参数是 2048 专项最优值，也未做超参搜索、pilot、多 seed 或 ablation；实验只按该表固定执行一次 500,000 局训练，若结果不理想也如实报告，不在训练中途调参；结果只能与 2014、A 在同一游戏协议下比较。
+
+% =============================================================================
+\section{两种方法的训练伪代码}
+\label{sec:algorithms}
+% =============================================================================
+
+下面用伪代码概括两种方法的训练循环（省略日志、检查点与 10,000 局边界的 drain 细节，见 §\ref{sec:td-afterstate:sampling}、§\ref{sec:eval}）。$s$ 为真实状态（spawn 后），$z$ 为 afterstate，$G=5\times16=80$ 为并发槽位数，$B$ 为 batch 大小，$\gamma=1.0$；评测（1,000 局、$\varepsilon=0$、独立随机流）不参与训练循环。
+
+\begin{algorithm}[H]
+\caption{FC-CNN + Global Embedding + TD-afterstate 训练循环（方法 A，单次 500,000 局）}
+\label{alg:td}
+\scriptsize
+\begin{algorithmic}[1]
+\Require 训练 seed $20261216$；$N_{\rm games}=500{,}000$；$W=5$ 条 worker 流、每条 16 槽；FIFO 容量 $16{,}384$；$B=1{,}024$；Adam（$\eta=10^{-3}$，$\beta_1=0.9$，$\beta_2=0.999$，$\epsilon=10^{-7}$）；$\gamma=1.0$
+\State 初始化 $\theta$：$\mathcal{TN}(0,0.1^2;[-0.2,0.2])$；建 5 条 SplitMix64 流并派生 $G$ 个槽位；对每槽开一局标准 2048（空棋盘两次随机落子）得 $s_g$；$Q\gets\varnothing$；$n_{\rm games}\gets0$
+\While{$n_{\rm games}<N_{\rm games}$}
+  \State $\theta_{\rm pub}\gets\theta$ \Comment{本轮生成器使用的权重快照}
+  \ForAll{活动槽 $g$（锁步，批量前向）}
+    \State 枚举 $a\in\Acal(s_g)$：$z_{g,a}\gets f(s_g,a)$，$r_{g,a}\gets r(s_g,a)$；用 $\theta_{\rm pub}$ 前向 $V_\theta(z_{g,a})$；按种子平局规则选 $a_g\gets\argmax_a[r_{g,a}+V_\theta(z_{g,a})]$
+    \State 执行 $a_g$：$z_g\gets f(s_g,a_g)$，$r_g\gets r(s_g,a_g)$；按 $P_{\rm spawn}$ 恰做一次随机落子得 $s'_g$；分数 $\mathrel{+}=r_g$，步数 $\mathrel{+}=1$
+  \EndFor
+  \ForAll{活动槽 $g$（处理刚得到的新状态 $s'_g$ 与上一时刻的 $z_g$）}
+    \If{$s'_g\in\Tcal$}
+      \State 发出 $(z_g,\,0,\,\mathbf 0,\,\texttt{True})$；记录本局并 $n_{\rm games}\gets n_{\rm games}+1$；从所属 worker 流开新局
+    \Else
+      \State 用 $\theta_{\rm pub}$ 在 $s'_g$ 上贪心选 $a'_g$，置 $z'_g\gets f(s'_g,a'_g)$，$r'_g\gets r(s'_g,a'_g)$
+      \State 发出 $(z_g,\,r'_g,\,z'_g,\,\texttt{False})$；置 $s_g\gets s'_g$ 及下一轮待执行动作 $a'_g$
+    \EndIf
+  \EndFor
+  \State 按槽号升序把本轮发出的全部转移追加到 FIFO 队列 $Q$
+  \While{$|Q|\ge B$}
+    \State 从队头弹出连续 $B$ 条 $(z^{(i)},r^{(i)}_{\rm next},z^{(i)}_{\rm next},d^{(i)})$（不打乱、不优先）
+    \State 计算 $v_i\gets V_\theta(z^{(i)})$（带梯度）；在 \texttt{no\_grad} 下计算 $v'_i\gets V_\theta(z^{(i)}_{\rm next})$
+    \State $y_i\gets 0$（若 $d^{(i)}=1$），否则 $y_i\gets r^{(i)}_{\rm next}+\gamma v'_i$；$\sg(y_i)\gets y_i.\texttt{detach}()$
+    \State $L(\theta)\gets\frac{1}{2B}\sum_i\bigl(v_i-\sg(y_i)\bigr)^2$；反向传播；Adam 更新 $\theta$；发布 $\theta$ 给下一轮生成
+  \EndWhile
+  \State 若跨越 10,000 的整数倍：drain 到精确局数 $\to$ 暂停做 1,000 局贪心评测 $\to$ \texttt{resume\_after\_drain()}（\S\ref{sec:td-afterstate:sampling}）
+\EndWhile
+\State 在 500,000 局边界评测并保存 final checkpoint（\S\ref{sec:eval}）
+\end{algorithmic}
+\end{algorithm}
+
+\begin{algorithm}[H]
+\caption{FC-CNN + Global Embedding + Double DQN 训练循环（方法 B，单次 500,000 局）}
+\label{alg:ddqn}
+\scriptsize
+\begin{algorithmic}[1]
+\Require 训练 seed $20261216$；$N_{\rm games}=500{,}000$；$W=5$ 条 worker 流、每条 16 槽（$G=80$）；replay 容量 $10^6$；warmup $W_{\rm up}=50{,}000$；$B=32$；RMSprop（$\eta=2.5{\times}10^{-4}$，$\alpha=0.95$，$\epsilon=0.01$，momentum 0）；$\gamma=1.0$；target 同步周期 $C=10{,}000$
+\State 初始化 online 参数 $\theta$（$\mathcal{TN}(0,0.1^2;[-0.2,0.2])$）；target 参数 $\theta^-\gets\theta$（requires-grad 关闭）；建 replay 环形缓冲 $\mathcal D$（空）、采样 RNG、5 条 worker 流与 $G$ 个槽位；$k\gets0$（有效环境动作数），$n_{\rm games}\gets0$，$k_{\rm opt}\gets0$
+\While{$n_{\rm games}<N_{\rm games}$}
+  \State $\varepsilon\gets1.0-0.9\min\{1,\ k/10^6\}$ \Comment{按当前有效环境动作数计算；本轮所有槽位共用}
+  \ForAll{活动槽 $g$（锁步，批量前向 $Q_\theta(s_g,\cdot)$）}
+    \State 以 $\mathcal{A}(s_g)$ 为候选做 masked $\varepsilon$-greedy：以概率 $\varepsilon$ 在 $\Acal(s_g)$ 中均匀随机选 $a_g$；否则取 $a_g\gets\argmax_{a\in\Acal(s_g)}Q_\theta(s_g,a)$（平局用种子 RNG）
+    \State 执行 $a_g$：$r_g\gets r(s_g,a_g)$，一次随机 spawn 得 $s'_g$，$d_g\gets\one[s'_g\in\Tcal]$，$m_g\gets$ \texttt{next\_legal\_mask}$(s'_g)$
+    \State 把 $(s_g,a_g,r_g,s'_g,d_g,m_g)$ 写入 $\mathcal D$；$k\gets k+1$，分数/步数更新；若 $d_g=1$ 则 $n_{\rm games}\gets n_{\rm games}+1$ 并重开新局
+  \EndFor
+  \State $U\gets0$ 若 $k<W_{\rm up}$，否则 $U\gets\lfloor(k-W_{\rm up})/4\rfloor$ \Comment{应完成的累计 optimizer updates}
+  \While{$k_{\rm opt}<U$}
+    \State 从 $\mathcal D$ 均匀有放回采样 $B=32$ 条 $(s_i,a_i,r_i,s'_i,d_i,m_i)$
+    \State 在 \texttt{no\_grad} 下：$a^*_i\gets\argmax_{a'\in\Acal(s'_i)}Q_\theta(s'_i,a')$（非法 $- \infty$；终局行占位）；$y_i\gets r_i$ 若 $d_i=1$，否则 $y_i\gets r_i+\gamma Q_{\theta^-}(s'_i,a^*_i)$
+    \State $L(\theta)\gets\frac{1}{B}\sum_i\bigl(Q_\theta(s_i,a_i)-y_i\bigr)^2$；反向传播；RMSprop 更新 $\theta$；$k_{\rm opt}\gets k_{\rm opt}+1$
+    \If{$k_{\rm opt}\bmod C=0$} $\theta^-\gets\theta$ \EndIf
+  \EndWhile
+  \State 若跨越 10,000 的整数倍：drain 到精确局数（drain 轮仍按当前 $k$ 的 $\varepsilon$ 采样；转移照常入回放并补齐更新）$\to$ 1,000 局贪心评测（$\varepsilon=0$）$\to$ \texttt{resume\_after\_drain()}
+\EndWhile
+\State 在 500,000 局边界评测并保存 final checkpoint
+\end{algorithmic}
+\end{algorithm}
+
+% =============================================================================
+\section{与 2014 n 元组方法及原论文协议的差异}
+\label{sec:comparison}
+% =============================================================================
+
+\subsection{与 2014 三种 n 元组 TD 方法的区别}
+\label{sec:comparison:2014}
+
+2014 复现把三种方法实现为 17 元组线性查找表（n 元组网络）：对每个 4 元组 $x$，其地址经位置权重与指数编码得到，值函数是命中表项权重之和；TD-afterstate 用一个 17 元组表（$17\times15^4=860{,}625$ 个 float64 权重）表示 $V(z)$，学习率为固定 $\alpha=0.0025$，每一步对轨迹上当前元组的命中表项做加性更新 $\Delta w_i=\alpha(y-f(x))$，不存回放、不用 batch、不做多步累积。两种新方法在\textbf{函数逼近、优化器与样本使用方式}三个层面都与它不同；表 \ref{tab:compare2014} 给出逐项对照。
+
+\begin{table}[H]
+\centering
+\caption{2014 TD-afterstate（n 元组 LUT）与两种新增方法的对照}
+\label{tab:compare2014}
+\scriptsize
+\setlength{\tabcolsep}{3.5pt}
+\renewcommand{\arraystretch}{1.1}
+\begin{tabularx}{\textwidth}{@{}L{2.35cm}Y Y Y@{}}
+\toprule
+维度 & 2014 TD-afterstate & 方法 A：TD-afterstate & 方法 B：Double DQN \\
+\midrule
+值函数 & 线性 LUT $V(z)$；17 元组、$860{,}625$ 权重 & FC-CNN $V_\theta(z)$；2,927,009 参数 & FC-CNN $Q_\theta(s,\cdot)$；2,927,780 参数（+ target 副本） \\
+输入表示 & 元组地址（指数 0..14 截断） & 16 通道 value one-hot + 8 通道 position one-hot & 同左（真实状态 $s$） \\
+行为策略 & 纯贪心、无显式探索；并列取规范顺序首个最大值 & 纯贪心、无显式探索；并列用种子 RNG 均匀选 & $\varepsilon$-greedy（按有效 env steps 从 1.0 线性退火到 0.1）；并列用种子 RNG \\
+目标 & 半梯度 TD-afterstate：$r_{t+1}+V(z_{t+1})$；终局 0 & 同式 \eqref{eq:td-target}，但 batch 化、stop-grad、终局 0 & Double DQN：online 选 $a^*$、target 评价；终局 $y=r$ \\
+目标网络 & 无 & 无（当前权重 no-grad 前向） & 有，硬同步每 $10{,}000$ 次 updates \\
+优化器 & 加性 SGD，$\alpha=0.0025$ 固定，无动量 & Adam，$\eta=10^{-3}$，batch $1{,}024$ & RMSprop，$\eta=2.5{\times}10^{-4}$，batch $32$ \\
+样本使用 & 沿单条在线轨迹逐步更新，无回放 & 5 流×16 槽生成，FIFO 连续 $1{,}024$ 条，无打乱 & 容量 $10^6$ 均匀 replay，warmup $50{,}000$，无 PER \\
+训练规模 & $500{,}000$ 局 $\times$ 30 次独立训练 & $500{,}000$ 局 $\times$ 1 次训练 & $500{,}000$ 局 $\times$ 1 次训练 \\
+统计口径 & 30 个训练 run 的均值 $\pm$ 95\% CI（每次 1,000 评估局） & 单 run；1,000 评估局的 evaluation-game-level 95\% CI & 同左 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+具体而言：\textbf{函数逼近}上，2014 是固定元组特征的线性 LUT，新方法则是端到端的两层卷积 + 四层全连接（全局嵌入 2 层 + dense 2 层）加线性输出头的非线性网络（约 $0.86$M vs $2.93$M 参数），并使用 16 个 one-hot value 通道（$0$ 与 $2^1,\dots,2^{15}$）而非「每格 15 值」的元组地址；这只是模型输入编码差异，游戏规则不变。\textbf{优化器}上，2014 的 $\alpha=0.0025$ 是 LUT 加性更新系数（有效学习率还受每个状态命中的元组数影响），新方法用自适应优化器（A：Adam，$\eta=10^{-3}$；B：RMSprop，$\eta=2.5\times10^{-4}$）按 batch 梯度更新全部参数，不能把 $0.0025$ 挪作学习率。\textbf{样本使用}上，2014 每步用当前转移对 LUT 做一次 on-policy 半梯度更新（无缓冲、单轨迹）；A 把 5 条流、80 槽位的转移按序入 FIFO，每累积 1,024 条做一次 batch Adam 更新（仍是 on-policy，无回放、无 target）；B 写入容量 $10^6$ 的 replay，warmup 后每 4 个有效动作做一次 32 条均匀采样的更新，并引入独立 target 网络（离策略、可复用旧样本）。因此「每动作一次更新、无回放、无目标网络」的 2014 特征在 A 中保留「无回放、无目标网络」，在 B 中全部替换。此外，2014 与新方法 A 都不显式探索，B 用 $\varepsilon$-greedy 收集数据；2014 平局取规范顺序首个最大值，新方法按规格改用种子 RNG 均匀选并列者，且随机流与 2014 训练流相互独立（由 $20261216$ 经 SplitMix64 派生）。最后，2014 的 500,000 局 $\times$ 30 次独立训练与 30-run $t$ 区间，对比新方法的 $n_{\train}=1$ 与 evaluation-game-level 区间（\S\ref{sec:eval}）；两者不是同一统计量，不能混用或据此宣称新方法相对 2014 的显著提升或 30 次重复下的稳定性。
+
+\subsection{与 FC-CNN 原论文训练协议的差异}
+\label{sec:comparison:papers}
+
+方法 A 的网络与部分训练设置来自 Wang 与 Matsuzaki（2022）\cite{wang2022} 及其所继承的 Matsuzaki（2021）\cite{matsuzaki2021} CNN22 设置，但\textbf{训练协议并不相同}，必须区分「架构/优化设置来源」与「完整协议复现」：(i) \textbf{训练预算}：2022 论文的 FC-CNN 长训使用 $5\times10^{8}$ 个动作，本项目是每种方法 $500{,}000$ 局（局数，不是动作数）且只 1 次 run，两者量纲与量级均不同，不能把 500k games 当作 $5\times10^{8}$ actions 的等价替代；(ii) \textbf{游戏特定技巧}：2021 的最佳长训配置含 restart 与 S-jump，2022 的 FC-CNN 长训也使用相应技巧，本项目为保持 2014 的标准 episode/初始状态分布，主实验关闭 restart 与 S-jump（jump-start），也不使用 8 折旋转/翻转数据增强，训练状态分布因此不同于论文长训（缺少高指数开局的加速）；(iii) \textbf{决策与搜索}：两种新方法均为 1-ply greedy，无 Expectimax/MCTS 或树搜索，服务于与 2014 对照的「除 RL 模型外场景一致」要求；(iv) \textbf{评估与统计}：每 10,000 局固定 1,000 个评测 seed 贪心评测、以 final checkpoint 为准、只跑一次训练，evaluation-game-level 区间不能与论文跨训练 run 结果或 2014 的 30-run 区间直接比较。\textbf{保留的已发表设置}：FC-CNN + Global Embedding 架构与 CNN22 主干来自 2022 论文；Adam（$\eta=10^{-3}$，$\beta_1=0.9$，$\beta_2=0.999$，$\epsilon=10^{-7}$）、MSE 目标不缩放、batch 1,024、5 generator + 1 trainer、FIFO 顺序消费（batch1K）来自 2021。我们复现的是这些组件，而非论文全部训练 protocol 或最终分数（如 2022 论文报告的约 226,171 分）。因此只把结果表述为「在 2014 标准游戏协议下、采用论文架构与已发表优化器/批次设置的受控实验」，不声称逐字复现 2021/2022 论文或其分数水平。方法 B 则没有 2048 专项的已发表基准：它用 van Hasselt 等（2016）的 Double DQN 算法加 Mnih 等（2015）的 DQN Atari 稳定化配置，做表 \ref{tab:ddqn-params} 的固定适配，不是 2048 最优，也不做超参搜索。
+
+% =============================================================================
+\section{评测协议、指标与统计口径}
+\label{sec:eval}
+% =============================================================================
+
+\subsection{评测时点、随机种子与独立性}
+\label{sec:eval:protocol}
+
+两种方法在训练局数 $0,10{,}000,\dots,500{,}000$（共 $51$ 个点）暂停，对当时的模型执行 $1{,}000$ 局贪心评测。$0$ 局点是随机初始化模型；终点即 final checkpoint；正式结果只用 final checkpoint，\textbf{不}从中间 checkpoint 中挑最高分替代。评测局数不计入 $500{,}000$ 局预算；每次评测不更新参数（\texttt{torch.inference\_mode()}）、不写 replay、不消费训练 RNG，使用独立数组与独立 SplitMix64 状态。评测规则同 §\ref{sec:mdp}：$\varepsilon=0$ 的 1-ply 贪心（A 用 $r+V_\theta(z)$，B 用 masked $\argmax Q_\theta(s,\cdot)$），平局用该局种子流，无步数上限，达到 $2048$ 后继续至终局。
+
+\textbf{固定评测 seed 列表。}评测 seed 为
+\[
+\mathcal{S}_{\eval}=\{21240617+i:\ i=0,1,\dots,999\},
+\]
+即 \texttt{eval\_seed\_base=21240617} 加 $0..999$。该列表对所有 checkpoint 与两方法\textbf{完全相同}、与训练随机流独立；SHA-256 写入 \texttt{run\_summary.json}，逐局种子写入 \texttt{evaluation\_seeds.csv}。同一 seed 的初始棋盘与 spawn 流相同（\texttt{initial\_board\_nb(seed)} 后由同一 SplitMix64 状态推进），故各 checkpoint 与两方法在初始状态/落子随机性上使用公共随机数、曲线点间与两方法间配对；但 A 的平局流由 $seed\oplus\texttt{0xA5A5\ldots}$ 派生、B 由 $seed\oplus\texttt{0x5A5A\ldots}$ 派生，且策略不同使轨迹很快分叉。2014 基准是把单个 seed $21240617$ 的 SplitMix64 流连续用于其 $1{,}000$ 局，而新方法逐局用 $21240617+i$，因此新方法与 2014 \textbf{不是严格 paired common-seed}，只能分别估计；两新方法之间共享同一固定列表。
+
+\textbf{输入输出。}逐局 $(score, steps, max\_tile, reached\_2048, eval\_seed)$ 写入 \texttt{evaluation\_episodes.csv}，再汇总为 \texttt{training\_progress.csv} 的行与 $1{,}000$ 局统计量，结果可审计复算。一次 run 共 $51\times1{,}000=51{,}000$ 局评测，不进入训练、不更新模型；评测耗时单列（\texttt{eval\_wall\_time\_s} 等）。
+
+\subsection{指标定义}
+\label{sec:eval:metrics}
+
+设第 $i$ 个评测对局（$i=1,\dots,n$，$n=1{,}000$）的轨迹为 $\tau_i$，最终分数（即该局所有合并奖励之和）为
+\[
+S_i=\sum_{t=0}^{T_i-1}r(s_{i,t},a_{i,t})=G^{(i)}_0,
+\]
+最终棋盘最大方块为 $M_i=\max_{r,c}2^{e_{r,c}(s_{i,T_i})}$，步数为 $N_i=T_i$。评测时分别记录「本局是否曾达到 $2048$」$W_i\in\{0,1\}$ 与最终 $M_i$；由 \S\ref{sec:mdp:terminal} 的单调性，$W_i=\one[M_i\ge2048]$（最终最大方块达到 $2048$ 等价于本局曾出现 $2048$，因为方块不会变小或消失）。定义：
+\begin{align}
+\text{Winning rate}\quad \hat p &= \frac{1}{n}\sum_{i=1}^{n}W_i=\frac{1}{n}\sum_{i=1}^{n}\one[M_i\ge2048], \label{eq:winrate}\\
+\text{Average total score}\quad \bar S &= \frac{1}{n}\sum_{i=1}^{n}S_i. \label{eq:avgscore}
+\end{align}
+Winning rate 是「至少曾出现一个 $2048$ 方块的评估局所占比例」，不是「在达到 $2048$ 时停止的胜率」；由于达到后继续游戏，$S_i$ 包含 $2048$ 之后的全部合并分数。Average total score 是 $1{,}000$ 局\textbf{最终分数}的算术平均，不是把 $1{,}000$ 局分数相加得到的总和，也不是每步平均分。除两个主指标外，评测还报告 \texttt{std\_total\_score}（样本标准差，ddof $=1$）、\texttt{median\_total\_score}（中位数）、\texttt{max\_tile}（$1{,}000$ 局中的最大方块）、达到 $2048/4096/8192/16384/32768$ 的局占比（$\frac1n\sum_i\one[M_i\ge t]$，其中 $t=2048$ 即 winning rate）以及 \texttt{mean\_episode\_steps}（平均步数）。这些量都只基于同一组 $1{,}000$ 个评测局。
+
+\subsection{置信区间：Wilson 区间与 bootstrap 区间}
+\label{sec:eval:ci}
+
+\textbf{Winning rate：Wilson score 区间。}把 $1{,}000$ 局的 $\{W_i\}$ 看作固定模型下评估局级的二项样本，记 $k=\sum_i W_i$、$\hat p=k/n$（$n=1{,}000$）。取双侧 $95\%$ 正态分位数 $z=1.959963984540054$，Wilson 区间为
+\[
+\left[
+\frac{\hat p+\dfrac{z^2}{2n}-z\sqrt{\dfrac{\hat p(1-\hat p)}{n}+\dfrac{z^2}{4n^2}}}{1+\dfrac{z^2}{n}},\quad
+\frac{\hat p+\dfrac{z^2}{2n}+z\sqrt{\dfrac{\hat p(1-\hat p)}{n}+\dfrac{z^2}{4n^2}}}{1+\dfrac{z^2}{n}}
+\right],
+\label{eq:wilson}
+\]
+并将端点截断到 $[0,1]$。相比正态近似 $\hat p\pm z\sqrt{\hat p(1-\hat p)/n}$，Wilson 区间在 $\hat p$ 接近 $0$ 或 $1$ 时仍有非退化宽度、覆盖率更好；对接近 $1$ 的胜率（2048 强策略常见）尤其重要。实现见 \path{src/deep_rl/metrics.py} 的 \texttt{wilson\_interval}。
+
+\textbf{Average total score：percentile bootstrap 区间。}把 $1{,}000$ 个局分数 $S_1,\dots,S_n$ 视为经验分布，固定重采样 $B_{\rm boot}=10{,}000$ 次（每次有放回抽 $n=1{,}000$ 个求均值），取 $2.5\%$ 与 $97.5\%$ 分位数作为 $95\%$ 区间：
+\[
+\bigl[\,q_{0.025}(\bar S^*_1,\dots,\bar S^*_{B_{\rm boot}}),\ q_{0.975}(\bar S^*_1,\dots,\bar S^*_{B_{\rm boot}})\,\bigr].
+\]
+实现使用 \texttt{numpy.random.Generator(PCG64(seed))}，\texttt{seed}$=20261216$（统计重采样独立于训练 RNG），分块计算；分位数用 \texttt{numpy.quantile} 的线性插值口径，固定 seed 使区间完全可复现。实现见 \path{src/deep_rl/metrics.py} 的 \texttt{bootstrap\_mean\_ci} 与 \texttt{compute\_evaluation\_metrics}。bootstrap 不假设分数服从正态分布，适合 2048 总分这种长尾、偏态、离散的分布。
+
+\textbf{区间含义与局限。}两类区间都是 \textbf{evaluation-game-level 95\% 置信区间}：刻画「给定这一个已训练模型，从评测 seed 总体重抽 $1{,}000$ 局时，胜率/平均总分估计量的抽样波动」；不是跨训练 run 的区间，也不能回答「换训练 seed 重训会怎样」（$n_{\train}=1$ 没有 run 间方差信息）。评测局视为可交换抽样；相邻点共用同一批评测 seed，区间是\textbf{逐点}（pointwise）$95\%$ 区间，不是 $51$ 点同时成立的联合区间，也不做多重比较校正；读曲线应看趋势与量级，不把相邻点区间是否重叠当作显著性检验。两新方法共用评测 seed，可对同一 checkpoint 的差异做配对描述，但同样没有训练 run 级显著性结论。
+
+\subsection{与 2014 论文统计口径的区别}
+\label{sec:eval:scope}
+
+2014 论文对每种方法独立训练 30 次（每次 500,000 局），每次训练后用 $1{,}000$ 局评估，报告 \textbf{30 个独立训练 run 的均值及跨 run 的 95\% 置信区间}（基于 $t$ 分布），主要反映训练随机性（初始化、环境随机性、训练轨迹）带来的 run 间波动。本项目每种新方法只做 \textbf{1 次}正式训练（$n_{\train}=1$，固定 seed $20261216$），不做多 seed、pilot、参数搜索或 ablation。因此：(1) 新方法\textbf{不报告}跨训练 run 的标准差/置信区间（$n_{\train}=1$ 时无定义）；(2) 报告的是 final checkpoint 上 $1{,}000$ 局的 evaluation-game-level 95\% 区间（胜率 Wilson、平均总分 bootstrap），表注写明「CI over 1,000 evaluation games; one training run」；(3) 它与 2014 论文的 30-run 区间\textbf{不是同一统计量}，不能合并、替代或用较窄的评测局区间论证新方法优于 2014 的 30-run 结果；五方法合并表中 2014 三行保留原有 30-run 均值/区间格式，新方法两行标注单 run 与评测局级区间；(4) 最终模型由 $500{,}000$ 局预算唯一确定、不按评测挑选 checkpoint，故无需选择校正，但也不应把学习曲线最高点当作正式结果。
+
+% =============================================================================
+\section{实现映射、随机性与可复现性}
+\label{sec:impl}
+% =============================================================================
+
+\subsection{数学对象到代码的映射}
+\label{sec:impl:mapping}
+
+表 \ref{tab:impl} 给出本文公式与实现文件的对应关系。除只读的 2014 内核与 GAME 引擎外，全部新增代码位于 \path{src/deep_rl/}，配置位于 \path{configs/deep_rl/}，入口位于 \path{main/}。规则计算没有在 Deep RL 中重写：\path{src/deep_rl/env_adapter.py} 的 \texttt{FastGameEnv} 与 \path{src/deep_rl/rollout.py} 直接调用 2014 的 Numba 内核（\path{src/training/kernels.py} 的 \texttt{apply\_move\_nb}、\texttt{add\_random\_tile\_nb}、\texttt{is\_terminal\_nb}、\texttt{max\_exponent}、\texttt{\_next\_rand} 与 \path{src/training/tables.py}），并且与 \path{GAME/game2048.py} 的实现交叉验证一致；训练不启动 UI、不导入 GUI。
+
+\begin{table}[H]
+\centering
+\caption{数学对象、公式与代码实现的对应（新增代码均在 \texttt{src/deep\_rl/} 下；测试在 \texttt{tests/deep\_rl/} 下）}
+\label{tab:impl}
+\scriptsize
+\setlength{\tabcolsep}{4pt}
+\renewcommand{\arraystretch}{1.08}
+\begin{tabularx}{\textwidth}{@{}L{3.3cm}L{4.1cm}Y@{}}
+\toprule
+数学对象 / 内容 & 文件 & 关键类 / 函数 \\
+\midrule
+状态/动作/观测/端口、规则适配 & \path{interfaces.py}、\path{env_adapter.py}；只读 \path{src/training/kernels.py} & \texttt{Action}、\texttt{BoardObservation}、\texttt{PlayerPort}、\texttt{FastGameEnv}、\texttt{legal\_mask\_nb}、\texttt{initial\_board\_nb} \\
+value / position one-hot & \path{encoding.py}；\path{rollout.py} & \texttt{value\_channels\_from\_exponents}、\texttt{position\_channels\_template}、\texttt{encode\_boards\_into} \\
+FC-CNN + Global Embedding、初始化 & \path{models/fc_cnn_global.py} & \texttt{FCCNNGlobal}、\texttt{initialize\_truncated\_normal}、\texttt{count\_parameters}、\texttt{architecture\_summary} \\
+TD-afterstate / DDQN 目标（参考实现） & \path{targets.py} & \texttt{td\_afterstate\_target/loss}、\texttt{double\_dqn\_target/loss}、\texttt{validate\_next\_legal\_mask}、\texttt{epsilon\_for\_env\_steps} \\
+贪心 / $\varepsilon$-greedy 推理策略 & \path{agents/fc_cnn_td_afterstate.py}、\path{agents/fc_cnn_double_dqn.py}、\path{agents/common.py} & \texttt{FCCNNTDAfterstateAgent}、\texttt{FCCNNDoubleDQNAgent}、\texttt{select\_best\_action} \\
+TD / DDQN 生成器、masked 选择、评测 rollout & \path{rollout.py} & \texttt{TDAfterstateRollout}、\texttt{DoubleDQNRollout}、\texttt{td\_choose\_actions}、\texttt{ddqn\_choose\_actions}、\texttt{td\_emit\_nonterminal} \\
+FIFO 队列 / 均匀 replay & \path{buffers/afterstate_queue.py}、\path{buffers/replay_buffer.py} & \texttt{AfterstateFIFOQueue}、\texttt{UniformReplayBuffer} \\
+训练步与正式训练循环/日志 & \path{torch_engine.py}、\path{trainers/}、\path{main/train_deep_rl.py} & \texttt{TDAfterstateTrainStep}、\texttt{DDQNTrainStep}、\texttt{GraphForward}、\texttt{fc\_cnn\_td\_trainer.py}、\texttt{double\_dqn\_trainer.py} \\
+评测、指标与区间 & \path{evaluation.py}、\path{metrics.py} & \texttt{GreedyEvaluator}、\texttt{build\_evaluation\_seeds}、\texttt{wilson\_interval}、\texttt{bootstrap\_mean\_ci} \\
+随机流、配置与检查点 & \path{rng.py}、\path{config_io.py}、\path{checkpoint.py} & \texttt{splitmix64\_next}、\texttt{mix\_seed}、\texttt{worker\_stream\_seeds}、\texttt{load\_config}、\texttt{validate\_config}、\texttt{save\_checkpoint}、\texttt{load\_checkpoint} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{随机数流与确定性}
+\label{sec:impl:rng}
+
+\textbf{SplitMix64。}全部训练与评测随机性由 64 位 SplitMix64 流驱动，其递推与 2014 内核 \texttt{\_next\_rand} 相同：
+\[
+\text{state}\leftarrow \text{state}+\texttt{0x9E3779B97F4A7C15}\pmod{2^{64}},\quad
+z\leftarrow \text{state};\quad z\leftarrow (z\oplus(z\gg30))\cdot\texttt{0xBF58476D1CE4E5B9};\ \dots
+\]
+（完整位运算见 \path{src/deep_rl/rng.py}）。派生不同子流时用 \texttt{mix\_seed} 对 $(train\_seed,\text{标签},\text{worker})$ 等整数做带常数的 SplitMix64 混合，避免 Python 的随机化 \texttt{hash()}。具体流包括：
+\begin{itemize}[leftmargin=1.9em,itemsep=0pt,topsep=1pt]
+  \item \textbf{worker 流与开局种子}：$\text{worker\_state}[w]=\texttt{mix\_seed}(20261216,\texttt{0x57EAD},w,\texttt{0xC0FFEE})$（$w=0..4$）；每个槽位开新局时从所属流依次取 \texttt{game\_seed} 与 \texttt{tie\_seed}（B 再取 \texttt{policy\_seed}）。前者用于 \texttt{initial\_board\_nb} 与全部 spawn，后者用于平局，最后者用于探索决策与均匀选动作。
+  \item \textbf{随机落子}：对 afterstate 空格数 $e$，抽 $r_1$ 取第 $r_1\bmod e$ 个空格（行优先），抽 $r_2$ 令 $4\iff r_2\bmod10=0$（否则 $2$），与式 \eqref{eq:mdp-spawn} 的 $P_{\spawn}$ 等价（模偏差可忽略）；初始两子与每步 spawn 用同一内核。
+  \item \textbf{平局与评测流}：平局仅在分数/Q 值\textbf{精确相等}时抽一次、取 $rnd\bmod|\text{ties}|$，不偏向 UP；评测时 A 的平局流种子为 $seed\oplus\texttt{0xA5A5A5A5A5A5A5A5}$、B 为 $seed\oplus\texttt{0x5A5A5A5A5A5A5A5A}$（B 的 policy 流在 $\varepsilon=0$ 不消耗）；每评测局用 $seed=21240617+i$ 初始化棋盘与 spawn 流，1,000 局锁步、独立于训练。
+  \item \textbf{回放采样与 torch RNG}：B 的采样 RNG 为 \texttt{PCG64(mix\_seed(train\_seed, 0x5A11))}，状态随 checkpoint 保存；初始化前 A 执行 \texttt{torch.manual\_seed(mix\_seed(train\_seed, 0x71DA))}、B 执行 \texttt{mix\_seed(train\_seed, 0xD0B1E)}，torch 状态写入 checkpoint。
+\end{itemize}
+
+\textbf{可复现性的边界。}固定 seed、计数器、FIFO/replay 内容、优化器与 target 状态、rollout 槽位状态（棋盘、随机流、平局流、策略流、pending、分数、步数）都写入 checkpoint，故中断后 resume 是同一 run 的精确续跑（同 seed、同局数/步数/更新计数），不产生新实验。配置开启 TF32 与 cuDNN benchmark（\path{configs/deep_rl/*.yaml} 的 \texttt{runtime}）并使用 CUDA graph；此时跨 GPU/驱动/库版本的浮点结果不保证逐位一致；本文「确定性」指随机流、样本顺序、计数器与恢复语义的确定性。种子、评测 seed 列表 hash、设备/软件版本、耗时写入 \path{run_summary.json} 与 \path{config_resolved.yaml}。
+
+\subsection{CUDA graph、优化器与训练步的实现说明}
+\label{sec:impl:graph}
+
+\textbf{固定形状批量与 CUDA graph。}\path{src/deep_rl/torch_engine.py} 为推理与训练步建立固定形状静态缓冲并捕获 CUDA graph：\texttt{GraphForward} 用于 rollout/评测批量前向（A 每次最多 $4\times80$ 个候选 afterstate、1,000 局评测为 $4{,}000$；B 每次 80 个状态、评测 1,000）；\texttt{TDAfterstateTrainStep}/\texttt{DDQNTrainStep} 把「清零梯度 $\to$ 前向 $\to$ no\_grad target $\to$ 损失 $\to$ 反向 $\to$ optimizer.step」捕获为一个图。捕获前用零梯度 step 初始化 Adam/RMSprop 状态并把 \texttt{step} 清零，保存参数/优化器快照并在 warmup 与捕获后原地恢复，因此捕获不改变训练状态、首次真实更新与 eager 等价。CPU 上（或禁用 graph）走同一 \texttt{\_compute} 的 eager 路径，数学完全一致。
+
+\textbf{优化器实现。}方法 A 的 Adam 以 \texttt{capturable=self.use\_graph}、方法 B 的 RMSprop 以 \texttt{capturable=self.use\_graph} 与 \texttt{foreach=bool(self.use\_graph)} 构造（仅当 \texttt{device} 为 CUDA 且启用 graph 时 \texttt{use\_graph=True}；CPU 回退时为 False）。这是因为 CUDA graph 捕获要求 \texttt{optimizer.step()} 中的 \texttt{step} 计数与状态为可捕获张量；实际更新公式与 \S\ref{sec:td-afterstate:loss}、\S\ref{sec:double-dqn:replay} 写出的标准 PyTorch 公式一致（RMSprop 的 $\epsilon$ 在平方根之外）。方法 B 的 target 参数设 \texttt{requires\_grad=False} 且处于 eval 模式；每 10,000 次 update 的硬同步直接复制 online 的 state\_dict。每次 update 的损失与（可选）准确参数都保存在日志中供审计。
+
+\textbf{时间与评测接口。}\texttt{TimingStats} 把训练（rollout + update）与评测（1,000 局）的 wall/CPU time 分开累计；训练时间分 \texttt{train\_wall\_time\_s} 与 \texttt{train\_cpu\_time\_s}，GPU 上 CPU process time 不含 GPU kernel 时间，报告需同时给出 wall-clock、CPU time 与设备信息。\path{src/deep_rl/evaluation.py} 的 \texttt{GreedyEvaluator} 只在 \texttt{torch.inference\_mode()} 下调用评测 rollout；UI 侧的 \path{src/deep_rl/ui_adapter.py} 通过 \texttt{PlayerPort} 调用 \texttt{select\_action}（$\varepsilon=0$，只返回合法动作），仅加载模型权重，不导入 trainer 或 buffer；训练流程不导入 GUI、不创建窗口。
+
+% =============================================================================
+\section{结论与解释边界}
+\label{sec:conclusion}
+% =============================================================================
+
+本文给出了两种新增 2048 Deep RL 方法的统一数学建模与实现说明。共同基础是带吸收终局、未折扣（$\gamma=1.0$）、无 shaping/clipping、达到 $2048$ 后继续游戏的 MDP：afterstate 滑合并 $z=f(s,a)$ 与原始合并奖励 $r(s,a)$ 确定，随机性只来自 afterstate 上的一次性 spawn（空格均匀、$2/4$ 概率 $0.9/0.1$）和初始两子。方法 A 学习标量 $V_\theta(z)$，用 $r(s,a)+V_\theta(f(s,a))$ 做 1-ply 贪心，用「下一动作奖励 + 下一 afterstate 值」作半梯度 TD-afterstate 目标（$r_t$ 不进目标，终局目标 0，每步只 spawn 一次，无 target network，FIFO 连续 1,024 条 batch、Adam $10^{-3}$）。方法 B 在同一骨干上输出四维 $Q_\theta(s,\cdot)$，用 online 选下一动作、target 评价的 Double DQN 目标、masked $\varepsilon$-greedy、容量 $10^6$ 的均匀 replay、warmup $50{,}000$、每 4 个有效动作 1 次 RMSprop（$2.5\times10^{-4}$）更新、每 10,000 次 update 硬同步 target，均取 $\gamma=1.0$。网络部分逐层核对了 value/position 编码、384 维全局嵌入、CNN22 主干与输出头，参数量恰为 $2{,}927{,}009$（标量头）与 $2{,}927{,}780$（四动作头），差 $771$。
+
+\textbf{解释边界。}(1) 我们只报告「在 2014 标准游戏协议下采用论文架构与已发表优化器/批次设置」的受控实验，不声称逐字复现 Wang 与 Matsuzaki（2022）或 Matsuzaki（2021）的全部训练 protocol 或其报告分数：restart 与 S-jump 被有意关闭，训练预算为 $500{,}000$ 局而非 $5\times10^8$ 动作，只训练一次。(2) 报告的是固定 final checkpoint 上 $1{,}000$ 局评测的 evaluation-game-level 95\% 区间（Wilson / bootstrap），不是跨训练 run 区间，不能与 2014 的 30-run 区间混同；曲线区间是逐点的，不构成同时置信带。(3) 方法 B 的超参数是 Double DQN 算法与 DQN Atari 稳定化配置对 2048 的固定适配，并非 2048 专项最优；未调参、未做多 seed 或 ablation，不应据此作超出本设置的算法优劣结论。(4) 两方法均为 1-ply greedy，无 Expectimax/MCTS、无对称增强、无人为步数上限；评测 seed 列表与 2014 评测不是严格 paired，两新方法之间共享同一列表；随机流、样本顺序与恢复语义确定，但开启 TF32/cuDNN benchmark 与 CUDA graph 时不保证跨硬件逐位一致。
+
+实验数值、学习曲线与五方法对比分别见 \path{outputs/reports/deep-rl/deep_rl.tex} 与 \path{outputs/reports/full/deep_rl_comparison.tex}；复现命令与文件清单见 \texttt{README.md}。
+
+% =============================================================================
+% 参考文献
+% =============================================================================
+\begin{thebibliography}{99}
+\setlength{\itemsep}{1pt}
+
+\bibitem{szubert2014}
+M. Szubert and W. Ja\'skowski, ``Temporal Difference Learning of N-Tuple Networks for the Game 2048,'' in \emph{Proceedings of the 2014 IEEE Conference on Computational Intelligence and Games (CIG 2014)}, Dortmund, Germany, 2014, pp. 1--8. DOI: 10.1109/CIG.2014.6932907.
+
+\bibitem{wang2022}
+W. Wang and K. Matsuzaki, ``Improving DNN-based 2048 Players with Global Embedding,'' in \emph{Proceedings of the 2022 IEEE Conference on Games (CoG 2022)}, 2022. PDF: \url{https://ieee-cog.org/2022/assets/papers/paper_222.pdf}.
+
+\bibitem{matsuzaki2021}
+K. Matsuzaki, ``Developing Value Networks for Game 2048 with Reinforcement Learning,'' \emph{Journal of Information Processing}, vol. 29, pp. 336--346, 2021. DOI: 10.2197/ipsjjip.29.336.
+
+\bibitem{hasselt2016}
+H. van Hasselt, A. Guez, and D. Silver, ``Deep Reinforcement Learning with Double Q-learning,'' in \emph{Proceedings of the Thirtieth AAAI Conference on Artificial Intelligence (AAAI 2016)}, 2016, pp. 2094--2100. DOI: 10.1609/aaai.v30i1.10295.
+
+\bibitem{mnih2015}
+V. Mnih, K. Kavukcuoglu, D. Silver, et al., ``Human-level control through deep reinforcement learning,'' \emph{Nature}, vol. 518, no. 7540, pp. 529--533, 2015. DOI: 10.1038/nature14236.
+
+\bibitem{sutton2018}
+R. S. Sutton and A. G. Barto, \emph{Reinforcement Learning: An Introduction}, 2nd ed. Cambridge, MA, USA: MIT Press, 2018. (半梯度 TD 与 bootstrap 的一般背景。)
+
+\end{thebibliography}
+
+\end{document}

@@ -1,0 +1,79 @@
+# FC-CNN + Global Embedding + TD-afterstate (method A)
+# Formal run: 1 training run x 500,000 training games.  Fixed paper / spec values.
+# See agent-prompts/brainstorm/gpt-thinking/Agent工程实现规格.md (v2.0).
+experiment:
+  name: fc_cnn_global_embedding_td_afterstate
+  method: fc_cnn_td_afterstate
+  training_games: 500000
+  training_runs: 1
+  train_seed: 20261216
+  eval_seed_base: 21240617
+  eval_games: 1000
+  eval_interval_games: 10000
+  checkpoint_interval_games: 50000
+  latest_checkpoint_interval_games: 10000
+  seed_scheme: splitmix64
+  final_checkpoint: outputs/checkpoints/deep-rl/fc_cnn_td_afterstate/final.pt
+  checkpoint_dir: outputs/checkpoints/deep-rl/fc_cnn_td_afterstate
+  log_dir: outputs/logs/deep-rl/fc_cnn_td_afterstate
+  bootstrap_resamples: 10000
+  bootstrap_seed: 20261216
+  confidence_level: 0.95
+
+environment:
+  use_existing_game_api: true
+  board_size: 4
+  initial_tiles: 2
+  spawn_prob_2: 0.9
+  spawn_prob_4: 0.1
+  uniform_empty_spawn: true
+  continue_after_2048: true
+  terminal_when_no_legal_actions: true
+  reward_shaping: false
+  reward_clipping: false
+  search: none
+  gamma: 1.0
+
+model:
+  architecture: fc_cnn_global_embedding
+  output_dim: 1
+  tile_one_hot_channels: 16
+  position_channels: 8
+  global_fc_dims: [32, 128]
+  conv_channels: [256, 512]
+  dense_dims: [1024, 256]
+  init: truncated_normal
+  init_mean: 0.0
+  init_std: 0.1
+  init_truncate_sigma: 2.0
+
+training:
+  algorithm: td_afterstate
+  optimizer: Adam
+  learning_rate: 0.001
+  beta1: 0.9
+  beta2: 0.999
+  epsilon: 1.0e-7
+  loss: mse
+  batch_size: 1024
+  generator_workers: 5
+  trainer_workers: 1
+  games_per_worker: 16
+  queue_capacity: 16384
+  restart: false
+  jump_start: false
+  symmetry_augmentation: false
+  replay_shuffle: false
+  priority_replay: false
+  n_step: 1
+  target: td_afterstate_semi_gradient
+  tie_break: seeded_rng
+
+runtime:
+  device: cuda
+  tf32: true
+  cudnn_benchmark: true
+  torch_num_threads: 1
+  numba_cache: true
+  eval_games_parallel: 1000
+  log_episode_metrics: true

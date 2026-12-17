@@ -389,3 +389,147 @@ python main/test.py --game-only # 只跑 GAME 测试
 - **端口被占用**：换端口 `--port 8001`；`--port 0` 让系统选空闲端口（启动日志会打印实际地址）。
 - **UI 里没有模型可选**：确认 `outputs/checkpoints/*.npz` 存在；先运行 `python main/train.py --algorithm td-afterstate --run 0 --promote` 或完整实验；可用 `python main/evaluate.py --list` 检查。
 - **重新生成截图/E2E**：见 `GAME/tests/ui/README.md`（`run-e2e.ps1 -Mode screenshots` 只拍预置场景；`-Mode real` 用真实 checkpoint 重拍模型相关截图）。
+
+---
+
+## 13. Deep RL 扩展：FC-CNN + Global Embedding（TD-afterstate / Double DQN）
+
+> 本章是 **add-only** 的 Deep RL 扩展说明。第 1–12 节对应的 2014 复现（原 `src/`、`main/*.py`、`scripts/*.sh`、`config.py`、`requirements.txt`、`GAME/` UI 源码、原有 checkpoint / 日志 / 报告）未被修改；`README.md` 也只在文件末尾追加本章。新代码位于 `src/deep_rl/`、`main/*_deep_rl.py`、`configs/deep_rl/`、`scripts/*_deep_rl.*` 与 `tests/deep_rl/`，新输出全部位于 `deep-rl` 子目录。
+
+### 13.1 两种方法
+
+两种方法共享 Wang & Matsuzaki (2022) 的 **FC-CNN + Global Embedding** 骨干（约 2.93M 参数；16 个 tile 通道 + 8 个位置通道，`global_fc_dims=(32,128)`、`conv_channels=(256,512)`、`dense_dims=(1024,256)`），在 2048 上各正式训练一次：
+
+| 方法（配置） | 网络输出 | 训练目标 | 决策（评估 / UI） |
+|---|---|---|---|
+| **FC-CNN + TD-afterstate**（`configs/deep_rl/fc_cnn_td_afterstate.yaml`） | 1 个标量 `V(z)`，`z` 为 afterstate | TD-afterstate：对合法动作枚举确定性 afterstate，用下一个决策状态的价值自举（终局目标为 0；MSE；Adam，batch 1024，`gamma=1.0`） | 对每个合法动作计算 `r + V(afterstate)` 并取最大；平局用由棋盘确定的 SplitMix64 种子打破；无 Expectimax / MCTS / 搜索 |
+| **FC-CNN + Double DQN**（`configs/deep_rl/fc_cnn_double_dqn.yaml`） | 4 个动作值 `[Q(s,UP), Q(s,RIGHT), Q(s,DOWN), Q(s,LEFT)]` | Double DQN：online 网络选下一动作、target 网络估值；uniform replay、hard target update、`gamma=1.0`、不裁剪 reward；RMSprop，batch 32 | 只在合法动作上取 argmax（`epsilon=0`），平局同样用 seeded SplitMix64；目标网络不参与推理 |
+
+- **与 2014 对照协议一致**：4×4 棋盘、2 个初始方块、新方块 2/4 = 0.9/0.1 且空格均匀、原始 merge reward、无 reward shaping / clipping、无对称增强、无搜索、达到 2048 后继续、仅当无合法动作时终止；动作顺序始终是 `UP=0, RIGHT=1, DOWN=2, LEFT=3`。每种方法按固定配置训练 **500,000 training games、仅 1 次正式 run**，不做调参、多 seed 或 ablation；中断只能用 `--resume` 恢复同一个 run。
+- **参数来源与披露**：TD-afterstate 采用 2048 value-network 文献的 Adam / batch 1024 等设置；Double DQN 采用 van Hasselt et al. 的算法与 Mnih et al. 的 DQN Atari 稳定化设置，并显式适配 2048（`gamma=1.0`、不裁剪 reward）；这些**不是**经过 2048 专项调参的“最优参数”。公式、实现细节与来源见 [`docs/deep-rl/doc.tex`](docs/deep-rl/doc.tex) / [`doc.pdf`](docs/deep-rl/doc.pdf)。
+
+### 13.2 统计口径（务必区分）
+
+- 两种新方法各只训练 **1 次**（`n_train_runs = 1`），因此不报告跨 training run 的 SD / 置信区间。
+- 每个方法的最终模型使用**固定 evaluation seed 列表**贪心评估 **1,000 局**；如报告区间，则为 **evaluation-game-level 95% CI**：Winning rate 用 Wilson 二项区间，Average total score 用 1,000 个 episode 分数的固定 seed bootstrap（10,000 次重采样）。它只反映这 1,000 局评估的抽样不确定性，**不能**与 2014 原论文 30 次训练重复的跨 run 区间混为同一统计量；`run_summary.json` 与报告会注明 `CI over 1,000 evaluation games; one training run`。
+- 2014 三种方法仍为原有的 **30 runs × 500,000 games**；五种方法的合并表和曲线由 `compare_deep_rl` 只读现有 2014 日志生成，不重训任何基线，并在表注说明两种口径不同。
+- 新方法每 10,000 training games 做一次 1,000 局 greedy evaluation 用于学习曲线；评估局数不计入 500,000 局的训练预算。
+
+### 13.3 环境、依赖与配置
+
+```bash
+conda activate rl
+pip install -r requirements.txt -r requirements-deep-rl.txt
+```
+
+- 新增依赖只在 [`requirements-deep-rl.txt`](requirements-deep-rl.txt)（`torch>=2.0`；`pyyaml>=6.0` 可选——没有 PyYAML 时 `config_io` 会用内置小解析器读取随附 YAML）。**`requirements.txt` 未改动**，原 2014 项目不需要任何新依赖。
+- 固定配置：`configs/deep_rl/fc_cnn_td_afterstate.yaml`、`configs/deep_rl/fc_cnn_double_dqn.yaml`；正式运行会把实际生效配置写到 `outputs/logs/deep-rl/<method>/config_resolved.yaml`。
+- 训练默认按配置里的 `runtime.device: cuda` 使用 GPU；UI 推理默认 CPU（单棋盘逐步评估，启动快且确定），可用 `--device cuda` 切换。
+
+### 13.4 新增目录与文件
+
+| 路径 | 内容 |
+|---|---|
+| `src/deep_rl/` | 新方法全部实现：`interfaces.py`、`config_io.py`、`encoding.py`、`env_adapter.py`、`rollout.py`、`models/`、`agents/`、`buffers/`、`trainers/`、`torch_engine.py`、`targets.py`、`rng.py`、`checkpoint.py`、`metrics.py`、`evaluation.py`、`ui_adapter.py`、`reporting/` |
+| `configs/deep_rl/*.yaml` | 两种方法的固定配置（协议、网络、超参数、输出路径） |
+| `main/train_deep_rl.py`、`main/evaluate_deep_rl.py`、`main/compare_deep_rl.py` | 训练 / 评估 / 五方法比较入口 |
+| `main/play_deep_rl.py`、`scripts/play_deep_rl.sh`、`scripts/play_deep_rl.ps1` | Deep RL 版 UI 启动入口与平台包装脚本（复用现有 `GAME/` UI） |
+| `scripts/train_deep_rl.*`、`scripts/evaluate_deep_rl.*`、`scripts/compare_deep_rl.*` | 一行命令包装（`.sh` / `.ps1`） |
+| `tests/deep_rl/` | 新模块 unittest 测试（含 `test_ui_adapter.py`） |
+| `docs/deep-rl/` | 数学建模、网络结构、目标函数与参数来源文档（`doc.tex` / `doc.pdf`） |
+| `outputs/*/deep-rl/` | 新方法专属输出（见 13.7），不写入任何 2014 基线路径 |
+
+### 13.5 一行命令
+
+在项目根、已激活环境并安装 `requirements-deep-rl.txt` 后：
+
+```bash
+# 1) 训练：每个方法严格 500,000 games、1 次正式 run；脚本默认依次跑两种方法
+bash scripts/train_deep_rl.sh all
+bash scripts/train_deep_rl.sh fc_cnn_td_afterstate        # 只跑方法 A
+python -m main.train_deep_rl --method fc_cnn_double_dqn --config configs/deep_rl/fc_cnn_double_dqn.yaml
+python -m main.train_deep_rl --method fc_cnn_td_afterstate --resume   # 中断后续跑同一 run
+# PowerShell: .\scripts\train_deep_rl.ps1 all
+
+# 2) 评估新方法并生成单独结果（读取已保存的 checkpoint / 日志）
+bash scripts/evaluate_deep_rl.sh --all
+python -m main.evaluate_deep_rl --all
+# PowerShell: .\scripts\evaluate_deep_rl.ps1 --all
+
+# 3) 与 2014 三种方法合并比较（只读既有基线日志，不重训 baseline）
+bash scripts/compare_deep_rl.sh --include-existing-2014
+python -m main.compare_deep_rl --include-existing-2014
+# PowerShell: .\scripts\compare_deep_rl.ps1 --include-existing-2014
+
+# 4) 用现有 GAME UI 看 Deep RL 模型自动对弈
+python main/play_deep_rl.py --port 8000
+python main/play.py --provider src.deep_rl.ui_adapter:create_provider --port 8000
+```
+
+- `--method all`（`scripts/train_deep_rl.sh` 的默认值）依次训练两种方法并复用各自默认配置；若目标 `final.pt` 已存在会拒绝再次训练（不提供强制新 run 的选项）；只有中间 checkpoint 而无 `final.pt` 时必须用 `--resume` 续跑同一 run，不新建 run / seed。
+- `evaluate_deep_rl.py`、`compare_deep_rl.py` 的完整参数以 `--help` 为准；评估与比较只读取已有 checkpoint、日志和基线数据，不修改 2014 输出。
+
+### 13.6 接入现有 GAME UI（不改 UI 源码）
+
+`src/deep_rl/ui_adapter.py` 实现 `GAME.server.PolicyProvider` 协议；`main/play_deep_rl.py` 只是把 provider 注入 `GAME.server.run_server(...)` 启动原有页面，`GAME/`（HTML/CSS/JS 与 `server.py`）和 `main/play.py` 均未改动。
+
+- **模型发现**：默认根目录 `outputs/checkpoints/deep-rl`，扫描 `<root>/*/final.pt`（也接受 `<root>/*.pt`、直接传单个 `.pt` 文件，或传包含 `final.pt` 的 run 目录）。每个方法只有一个 run 时模型 id 为 `fc_cnn_td_afterstate` / `fc_cnn_double_dqn`（同一方法多个 run 时其余 run 自动加 `__<目录名>` 后缀保证唯一）；卡片名称为 `FC-CNN+TD-Afterstate`、`FC-CNN+Double DQN`。
+- **卡片元数据**：`trained_games`、`eval_games`、`win_rate`、`mean_score`（以及 `std_score`、`max_tile`、CI、`n_train_runs`、`env_steps`）优先读取 `outputs/logs/deep-rl/<method>/run_summary.json`（或 checkpoint 同目录的 `run_summary.json`），缺失时回退到 checkpoint 自带元数据；仍缺失的字段为 `None`，UI 自动隐藏，不会导致列表失败。
+- **懒加载与失败处理**：`list_models()` 只读元数据，不构建 agent、不加载权重；首次选中 / 使用时才按 checkpoint 的 `method` 调用 `FCCNNTDAfterstateAgent.from_checkpoint` 或 `FCCNNDoubleDQNAgent.from_checkpoint`（只导入 `agents` / `interfaces` / `checkpoint` 等 inference 模块，不导入 trainers、buffers 或 optimizer）。坏 checkpoint 在扫描时记入 `provider.skipped` 并跳过；加载失败抛出带路径与原因的 `RuntimeError`（不会静默随机落子），并保留先前选中的模型。
+- **选动作**：`choose_action(game)` 只读 `game.board` → `BoardObservation.from_game_board(...)`，以 `game.legal_actions()`（GAME `Action` 为 `IntEnum`，转为 0..3）作为唯一合法动作集，调用 agent 的 `select_action`（`epsilon=0`、按棋盘 seeded tie-break），并在返回前校验结果属于合法动作；不修改棋盘、分数、步数或 RNG。无合法动作时抛 `ValueError`；GAME server 对终局本来就不会调用 provider（返回 409 `game_over`）。未选模型时自动选第一个可用模型；没有任何可用模型时抛清晰 `RuntimeError`。
+- **零参数工厂**：`src.deep_rl.ui_adapter:create_provider` 供 `main/play.py --provider` 使用；默认 root 为项目根下的 `outputs/checkpoints/deep-rl`，可用环境变量 `DEEP_RL_CHECKPOINT_ROOT` 覆盖（`create_provider(checkpoint_root=..., device=..., logs_root=...)` 也支持显式参数；`DeepRLModelProvider` 构造函数的 `checkpoint_dir=` 是 `checkpoint_root=` 的别名，与 2014 `RLModelProvider` 的命名一致）。
+- **`main/play_deep_rl.py` 参数**：`--host`（默认 `127.0.0.1`）、`--port`（默认 `8000`，`0` 自动选端口）、`--open-browser`、`--seed`、`--checkpoint-root`、`--device`（默认 `cpu`）、`--no-models`（仅手动，不加载 torch）、`--quiet`。
+
+```bash
+python main/play_deep_rl.py --port 8000                     # 默认 root: outputs/checkpoints/deep-rl
+python main/play_deep_rl.py --port 8000 --open-browser
+python main/play_deep_rl.py --checkpoint-root outputs/checkpoints/deep-rl/fc_cnn_double_dqn/final.pt
+python main/play_deep_rl.py --port 8000 --device cuda        # 可选：GPU 推理
+python main/play_deep_rl.py --no-models --port 8000          # 仅手动
+# 等价的零参数工厂方式（原入口 main/play.py 保持原样）
+python main/play.py --provider src.deep_rl.ui_adapter:create_provider --port 8000
+# 包装脚本
+bash scripts/play_deep_rl.sh --port 8000
+.\scripts\play_deep_rl.ps1 --port 8000
+```
+
+- 若 root 不存在 / 没有可用模型：脚本打印友好提示后**仍会启动 UI**（注入空 provider，自动模式不可用，手动模式照常）；若缺少 `torch` 等依赖，则提示后以仅手动模式启动；`--no-models` 完全不加载 torch。
+- 自动模式每步要跑一次 FC-CNN 前向（TD-afterstate 每步要评估所有合法动作的 afterstate，最多 4 个；DDQN 每步 1 次前向）。CPU 推理可用，但比 2014 n-tuple 查表慢；模型是否够快取决于机器，需要更快时可试 `--device cuda`。模型卡片上的胜率 / 均分是从最终 1,000 局评估元数据四舍五入来的展示值，正式数值以报告为准。
+
+### 13.7 输出目录
+
+| 路径 | 内容 |
+|---|---|
+| `outputs/checkpoints/deep-rl/<method>/final.pt` | 500,000 games 的最终模型（每方法一个） |
+| `outputs/checkpoints/deep-rl/<method>/cache/` | 中断恢复用的中间 checkpoint（不用于最终结果 / UI 选择） |
+| `outputs/logs/deep-rl/<method>/` | `training_progress.csv`、`episode_metrics.csv`、`evaluation_episodes.csv`、`final_evaluation.json`、`run_summary.json`、`config_resolved.yaml` 等训练 / 评估日志 |
+| `outputs/figures/deep-rl/` | 新方法单独学习曲线 `fc_cnn_td_afterstate_curve.*`、`fc_cnn_double_dqn_curve.*` 与五方法合并曲线 `winning_rate_vs_training_games.*`、`mean_total_score_vs_training_games.*` |
+| `outputs/reports/deep-rl/deep_rl.{tex,pdf}` | 两种新方法的 Table II 风格结果表与说明 |
+| `outputs/reports/full/deep_rl_comparison.{tex,pdf}` | 与 2014 三种方法合并的结果表、两张曲线图与统计口径说明 |
+| `outputs/logs/deep-rl/report/` | 报告 / 图表用的派生数据与中间日志 |
+
+2014 的输出（`outputs/checkpoints/*.npz`、`outputs/logs/training/`、`outputs/figures/learning_curves_*`、`outputs/reports/reproduce/`）只读，不被新流程写入；新方法数据也不复用原有 `cache/`。正式实验结果、曲线与统计口径说明以 13.7 的报告 / 图文件为准；本章不预填任何尚未由实际训练与评估产出的数字。
+
+### 13.8 原 2014 项目零改动声明
+
+- 新增内容均为独立命名空间：`src/deep_rl/`、`configs/deep_rl/`、`main/*_deep_rl.py`、`scripts/*_deep_rl.*`、`tests/deep_rl/`、`docs/deep-rl/`、`outputs/*/deep-rl/`、`outputs/reports/full/` 等；原 `GAME/` UI 源码、`main/play.py`、`src/agents`、`src/training`、`src/serving`、`config.py`、`requirements.txt`、原训练 / 评估 / 绘图脚本与原报告均未改动；`README.md` 只在末尾追加本章。
+- 因此第 1–12 节的全部原命令（`python main/play.py --port 8000`、`python main/reproduce.py`、`python main/evaluate.py --all`、`python main/test.py` 等）保持原样可用，原 2014 结果与 UI 行为不变。`requirements-deep-rl.txt` 是额外可选依赖，不安装它也能运行原项目。
+
+### 13.9 硬件与性能注意事项
+
+- 两个方法共用的 FC-CNN 约 2.93M 参数，计算量远大于 2014 的 n-tuple 查表：TD-afterstate 每步要评估所有合法动作的 afterstate（最多 4 个），DDQN 每步 1 次前向并需维护目标网络与 replay。500,000 games 的正式训练按配置在 GPU 上进行；CPU 也能运行测试与 UI 推理，但完整训练会慢很多。
+- **GPU 上的时间口径**：`run_summary.json` 中的 CPU time 不包含 GPU kernel 时间；比较端到端耗时请看 wall-clock time，并同时报告 CPU / GPU 硬件与软件版本（见 `run_summary.json` 的 `hardware` / `timing`）。不要把 CPU time 当作 GPU 训练的墙钟时间。
+- 安装 `torch` 时选择与驱动匹配的构建（纯 CPU 轮子足以运行 UI 与测试）；`pyyaml` 可选。不需要为了跑原 2014 项目安装任何新依赖。
+- UI 自动模式的落子间隔由前端速度滑条决定，但单步推理耗时受硬件影响；`--device cuda` 可减少每步延迟，代价是首次加载 CUDA 的启动时间。
+
+### 13.10 测试
+
+```bash
+python -m unittest tests.deep_rl.test_ui_adapter -v                    # UI adapter / play 入口
+python -m unittest discover -s tests/deep_rl -t . -v                    # Deep RL 全部测试
+python main/test.py                                                    # 原测试入口（未改）；见下方说明
+```
+
+- 说明：`main/test.py` 本身未修改，它用 `unittest discover -s tests`，会递归发现位于 `tests/deep_rl/` 的新测试（新测试全部通过时原命令仍返回 0；只跑 GAME 可用 `python main/test.py --game-only`）。
+- `test_ui_adapter.py` 在临时目录中用随机权重 `final.pt` 验证：模型发现与卡片元数据、懒加载、未知 id、合法动作与只读性（含 2048 后棋盘、单动作 / 子集动作 / 满盘无合法动作）、损坏或缺失 checkpoint 的清晰报错、`create_provider` 工厂与 `DEEP_RL_CHECKPOINT_ROOT`、`main/play_deep_rl.py` 参数与 `GAME.server.GameApplication` 注入，以及推理路径不导入 trainers / buffers。测试不依赖、也不读取正式训练产物。
+

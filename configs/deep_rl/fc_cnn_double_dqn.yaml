@@ -1,0 +1,92 @@
+# FC-CNN + Global Embedding + Double DQN (method B)
+# Formal run: 1 training run x 500,000 training games.  Fixed spec values:
+# Double DQN algorithm (van Hasselt et al. 2016) + classic DQN Atari
+# stabilisation hyper-parameters (Mnih et al. 2015), explicitly adapted to 2048
+# (gamma=1.0, no reward clipping, evaluation epsilon=0).  These are NOT claimed
+# to be 2048-specific optimal values - no tuning was performed.
+experiment:
+  name: fc_cnn_global_embedding_double_dqn
+  method: fc_cnn_double_dqn
+  training_games: 500000
+  training_runs: 1
+  train_seed: 20261216
+  eval_seed_base: 21240617
+  eval_games: 1000
+  eval_interval_games: 10000
+  checkpoint_interval_games: 50000
+  latest_checkpoint_interval_games: 10000
+  seed_scheme: splitmix64
+  final_checkpoint: outputs/checkpoints/deep-rl/fc_cnn_double_dqn/final.pt
+  checkpoint_dir: outputs/checkpoints/deep-rl/fc_cnn_double_dqn
+  log_dir: outputs/logs/deep-rl/fc_cnn_double_dqn
+  bootstrap_resamples: 10000
+  bootstrap_seed: 20261216
+  confidence_level: 0.95
+
+environment:
+  use_existing_game_api: true
+  board_size: 4
+  initial_tiles: 2
+  spawn_prob_2: 0.9
+  spawn_prob_4: 0.1
+  uniform_empty_spawn: true
+  continue_after_2048: true
+  terminal_when_no_legal_actions: true
+  reward_shaping: false
+  reward_clipping: false
+  search: none
+  gamma: 1.0
+
+model:
+  architecture: fc_cnn_global_embedding
+  output_dim: 4
+  tile_one_hot_channels: 16
+  position_channels: 8
+  global_fc_dims: [32, 128]
+  conv_channels: [256, 512]
+  dense_dims: [1024, 256]
+  init: truncated_normal
+  init_mean: 0.0
+  init_std: 0.1
+  init_truncate_sigma: 2.0
+
+training:
+  algorithm: double_dqn
+  optimizer: RMSprop
+  learning_rate: 0.00025
+  alpha: 0.95
+  epsilon: 0.01
+  momentum: 0.0
+  loss: mse
+  batch_size: 32
+  replay_capacity: 1000000
+  replay_warmup_transitions: 50000
+  train_every_env_steps: 4
+  target_update_every_optimizer_steps: 10000
+  target_update: hard
+  epsilon_start: 1.0
+  epsilon_end: 0.1
+  epsilon_decay_env_steps: 1000000
+  evaluation_epsilon: 0.0
+  use_prioritized_replay: false
+  use_dueling: false
+  double_dqn: true
+  n_step: 1
+  generator_workers: 5
+  trainer_workers: 1
+  games_per_worker: 16
+  replay_sampling: uniform
+  tie_break: seeded_rng
+  # Not used by DQN; recorded explicitly so the shared protocol check passes.
+  restart: false
+  jump_start: false
+  symmetry_augmentation: false
+
+runtime:
+  device: cuda
+  tf32: true
+  cudnn_benchmark: true
+  torch_num_threads: 1
+  numba_cache: true
+  eval_games_parallel: 1000
+  log_episode_metrics: true

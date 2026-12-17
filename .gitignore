@@ -82,3 +82,22 @@ docs/figures/*
 
 # agent-prompts
 agent-prompts/
+# ---- Deep RL extensions: track only the .tex / .pdf deliverables ----
+!docs/deep-rl/
+docs/deep-rl/*
+!docs/deep-rl/doc.tex
+!docs/deep-rl/doc.pdf
+!outputs/reports/deep-rl/
+outputs/reports/deep-rl/*
+!outputs/reports/deep-rl/deep_rl.tex
+!outputs/reports/deep-rl/deep_rl.pdf
+!outputs/reports/deep-rl/figures/
+outputs/reports/deep-rl/figures/*
+!outputs/reports/deep-rl/figures/*.pdf
+!outputs/reports/full/
+outputs/reports/full/*
+!outputs/reports/full/deep_rl_comparison.tex
+!outputs/reports/full/deep_rl_comparison.pdf
+!outputs/reports/full/figures/
+outputs/reports/full/figures/*
+!outputs/reports/full/figures/*.pdf

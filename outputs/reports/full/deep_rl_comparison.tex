@@ -1,0 +1,344 @@
+
+\documentclass[UTF8,a4paper,11pt,fontset=fandol]{ctexart}
+\usepackage[margin=2.2cm]{geometry}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{caption}
+\usepackage{float}
+\usepackage{array}
+\usepackage{xcolor}
+\usepackage{url}
+\usepackage[hidelinks]{hyperref}
+\emergencystretch=2em
+
+\captionsetup{font=small,labelsep=quad,skip=4pt}
+\setlength{\parskip}{2pt}
+\setlength{\abovecaptionskip}{5pt}
+\setlength{\belowcaptionskip}{0pt}
+
+\title{\vspace{-2.4em}\textbf{2048 Deep RL 扩展：五种方法结果对比报告}\\\large 2014 n-tuple 复现基线（Q-Learning / TD-State / TD-Afterstate）与\\\large FC-CNN+TD-Afterstate / FC-CNN+Double DQN}
+\author{RL-2048Game 项目组}
+\date{2026 年 12 月}
+
+\begin{document}
+\maketitle
+\vspace{-2.2em}
+
+\section{范围与数据来源}\label{sec:data}
+
+本报告把已完成的 2014 复现结果与在相同游戏协议下新增的两种 Deep RL 方法放在一起比较，共五种方法：
+\textbf{Q-Learning}、\textbf{TD-State}、\textbf{TD-Afterstate}（2014 复现的三种 n-tuple TD 方法）、
+\textbf{FC-CNN+TD-Afterstate} 与 \textbf{FC-CNN+Double DQN}（本任务新增的两种 FC-CNN Global Embedding 方法）。\textbf{2014 三种方法全部直接读自已保存的数据，未重训、未修改；}两种新方法各只训练 1 次；训练局数：FC-CNN+TD-Afterstate $500\,000$ 局；FC-CNN+Double DQN $250\,000$ 局（planned $500\,000$；$^{\dagger}$ 用户授权 early stop）。FC-CNN+Double DQN 经用户授权在 $250\,000$ 局提前停止（planned $500\,000$；$^{\dagger}$ early-stopped, user-authorized；非 500,000 局结果，未调参、未按评估分数挑选 checkpoint）。 取各自 final checkpoint 在固定 1,000 个 evaluation seed 上的 greedy 评估。本报告的全部表格、曲线与正文数字由 \path{main/compare_deep_rl.py --include-existing-2014} 自动从原始 CSV/JSON 生成，无手写数值；新方法的完整分析见 \path{outputs/reports/deep-rl/deep_rl.pdf}。
+
+\textbf{2014 基线来源与未重训声明。}2014 基线唯一来源是项目已保存的复现数据；本脚本只以只读方式打开这些文件，未运行任何 2014 训练或评估命令，未修改、未移动、未重写基线日志、checkpoint、图或报告。所有 2014 数值（表格、曲线、CPU time）都直接读自以下文件：
+\begin{itemize}
+\item \path{outputs/logs/training/learning_curves.csv}（SHA-256 前 16 位 \texttt{98f10432d7b0987c}）：2014 三种方法 × 20 个点的 30-run 聚合学习曲线；读自文件，未重新计算或插值。
+\item \path{outputs/logs/training/summary.json}（SHA-256 前 16 位 \texttt{35493053c5628f08}）：30-run 最终指标（均值、95\% CI 半宽、CPU time）、\texttt{table.rows} 与 protocol。
+\item \path{outputs/reports/reproduce/reproduce.tex}（SHA-256 前 16 位 \texttt{604b80131c861d21}）：已冻结的 2014 复现报告；其 Table II 作为只读交叉校验对象。
+\end{itemize}
+\textbf{基线一致性校验（全部通过：49/49 项）}：reproduce.tex 的 Table II 中标签与数值共 12/12 个单元格与按 summary.json 的 algorithms 统计重新格式化的结果逐字符/数值一致；summary.json 的 table.rows 与 algorithms 统计 9/9 个数值单元格一致（0.4757 / 20394.8 / 191.1 等原始舍入与格式均保留）；learning\_curves.csv 与 summary.learning\_curves 对比 60 行 × 8 个字段，最大绝对差为 0；500k 末点与 algorithms 的均值/CI 半宽一致；protocol（30 runs、500,000 games、1,000 eval games、25k/200 曲线采样、alpha=0.0025、epsilon=0）一致。 任务开始前的审计快照 \path{outputs/logs/deep-rl/_audit/baseline_hashes.json} 中，\texttt{outputs/reports/reproduce/} 目录下 4 个文件的当前 SHA-256 全部与快照一致（4/4）；reproduce.tex 未被改动。
+
+\textbf{新方法数据来源（只读训练日志）。}两种新方法为 \path{fc_cnn_td_afterstate}、\path{fc_cnn_double_dqn}，其原始日志位于 \texttt{outputs/logs/deep-rl/<method>/}；本报告读取并在出现任何数值不一致时失败退出（内置自检见第~\ref{sec:reproduce-full} 节）：
+\begin{itemize}
+\item \textbf{FC-CNN+TD-Afterstate}（\path{fc_cnn_td_afterstate}）：\path{training_progress.csv}（51 个 checkpoint，0–500\,000 局）、\path{evaluation_episodes.csv}（51$\times$1,000 局）、\path{run_summary.json}、\path{config_resolved.yaml}；最终胜率 $0.9630$、平均总分 $174\,841.9$（由逐局评估记录重算，与训练日志及 final\_metrics 校验一致）。
+\item \textbf{FC-CNN+Double DQN}（\path{fc_cnn_double_dqn}）：\path{training_progress.csv}（26 个 checkpoint，0–250\,000 局；early stop）、\path{evaluation_episodes.csv}（26$\times$1,000 局）、\path{run_summary.json}、\path{config_resolved.yaml}；最终胜率 $0.0000$、平均总分 $4\,300.9$（由逐局评估记录重算，与训练日志及 final\_metrics 校验一致）。
+\end{itemize}
+新方法的 evaluation-game-level 95\% CI 全部由 \texttt{evaluation\_episodes.csv} 的逐局记录重算（胜率 Wilson；平均总分 10,000 次 percentile bootstrap，固定 seed 20261216），与 \texttt{training\_progress.csv} 的 77 个 checkpoint（FC-CNN+TD-Afterstate 51 个（0–500\,000 局）；FC-CNN+Double DQN 26 个（0–250\,000 局，early stop））及 \texttt{run\_summary.final\_metrics} 对比通过；逐方法校验摘要见 \path{outputs/logs/deep-rl/report/evaluation_manifest.json}，合并校验见 \path{outputs/logs/deep-rl/report/comparison_manifest.json}。
+
+\section{协议、统计口径与硬件差异}\label{sec:protocol-compare}
+
+\subsection{对照表}
+
+\begin{table}[htbp]
+\centering
+\caption{2014 复现与新方法的协议、统计口径、计时与硬件/软件对照。该表是解读表~\ref{tab:five-methods} 与两张合并图的前提。}
+\label{tab:protocol}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{2.1cm}>{\raggedright\arraybackslash}p{5.8cm}>{\raggedright\arraybackslash}p{6.3cm}@{}}
+\toprule
+维度 & 2014 复现（Q-Learning / TD-State / TD-Afterstate） & 新方法（FC-CNN 系列） \\
+\midrule
+训练重复数 & 30 次独立训练 run / 方法（共 90 runs） & 2 个方法各 1 次训练 run（$n_{\mathrm{train\_runs}}=1$）；不做多 seed、不做调参；FC-CNN+TD-Afterstate 在同一 run 内发生 $1$ 次中断恢复（resume\_count，不增加训练 run 数） \\
+训练局数与最终评估 & 每 run 500\,000 局；最终评估每 run 1\,000 局，取 30-run 均值 & 计划每方法 500\,000 局；FC-CNN+TD-Afterstate 实际 500\,000 局；FC-CNN+Double DQN 实际 250\,000 局（planned 500\,000；$^{\dagger}$ 用户授权 early stop；非 500,000 局结果）；最终评估 1\,000 局；使用各自 final checkpoint（非中途择优） \\
+学习曲线采样 & 每 25\,000 局 1 点（20 点）；中间点每次 200 局/run，末点 1\,000 局/run；30-run 均值 & 约每 10\,000 局 1 点（FC-CNN+TD-Afterstate 51 个（0–500\,000 局）；FC-CNN+Double DQN 26 个（0–250\,000 局，early stop））；每点 1\,000 局；单 run \\
+区间口径（核心差异） & 跨训练 run：30-run 均值 $\pm$ 95\% CI 半宽（$t_{0.975,29}s/\sqrt{30}$）；不可与单 run 的游戏级区间混用 & evaluation-game-level 95\% CI：胜率用 Wilson 区间；平均总分用 10000 次 percentile bootstrap（固定 seed 20261216）；只反映 1\,000 局评估抽样波动，不含训练 run 方差 \\
+CPU 时间口径 & 纯训练 CPU 时间（不含评估）；表中为 30-run 均值 $\pm$ 95\% CI 半宽；Numba CPU 实现 & 单 run 训练 process\_time（1 个值，无 CI）；GPU kernel / CUDA 时间不计入；训练/总/评估 wall-clock 单列；不能与 2014 的 CPU 时间直接比较 \\
+评估 seed & 2014 复现以单个 RNG seed 顺序生成 1,000 局（未保存逐局 seed 列表），无法做 paired common-seed 比较 & 固定 seed 列表：base=$21240617$，$base+i$（$i=0..999$）；共 1000 个，两新方法共用；SHA-256 前 12 位 \texttt{ca05247b0ec6} \\
+实现与硬件 / 软件 & CPU only：Intel Core i9-14900HX (24 核)；Python 3.11 + Numba 0.68；2014 论文为 Java 实现 & FC-CNN+TD-Afterstate：GPU NVIDIA GeForce RTX 4060 Laptop GPU（CUDA）+ CPU Intel(R) Core(TM) i9-14900HX；PyTorch 2.15.0+cu132 / CUDA 13.2；FC-CNN+Double DQN：GPU NVIDIA GeForce RTX 4060 Laptop GPU（CUDA）+ CPU Intel(R) Core(TM) i9-14900HX；PyTorch 2.15.0+cu132 / CUDA 13.2 \\
+\bottomrule
+\end{tabular}
+\par\vspace{3pt}
+\begin{minipage}{\linewidth}
+\footnotesize 2014 列所有细节读自 \texttt{summary.json} 的 \texttt{protocol}、\texttt{learning\_curves.csv} 与 \texttt{reproduce.tex}；新方法列读自各自 \texttt{run\_summary.json}、\texttt{config\_resolved.yaml} 与验证结果。“区间口径”是两种方法结果不可直接比较的核心原因；评估 seed 机制不同使新旧评估不能逐局配对，所有跨方法数值对照仅为描述性。
+\end{minipage}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\caption{训练预算与完成情况（planned vs actual training games；2014 为 30-run 复现基线）。}
+\label{tab:budget-full}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+Algorithm & Planned games & Actual games & Runs & Status \\
+\midrule
+Q-Learning & $500\,000$ & $500\,000$ & 30 & completed（2014 复现） \\
+TD-State & $500\,000$ & $500\,000$ & 30 & completed（2014 复现） \\
+TD-Afterstate & $500\,000$ & $500\,000$ & 30 & completed（2014 复现） \\
+FC-CNN+TD-Afterstate & $500\,000$ & $500\,000$ & 1 & completed \\
+FC-CNN+Double DQN$^{\dagger}$ & $500\,000$ & $250\,000$ & 1 & early-stopped（user-authorized） \\
+\bottomrule
+\end{tabular}
+\par\vspace{3pt}
+\begin{minipage}{\linewidth}
+\footnotesize planned games 为配置中的计划预算；actual games 为各方法 \texttt{training\_progress.csv} 末行的 \texttt{training\_games}。2014 列为已保存的 30-run 复现结果（每 run 500,000 局，未重训）。 $^{\dagger}$ FC-CNN+Double DQN 经用户授权在 $250\,000$ 局提前停止（planned $500\,000$；$^{\dagger}$ early-stopped, user-authorized；非 500,000 局结果，未调参、未按评估分数挑选 checkpoint）。 训练预算不含 evaluation games。
+\end{minipage}
+\end{table}
+
+\textbf{训练中断与恢复披露（同一 run 内）。}FC-CNN+TD-Afterstate 的 run 在训练途中发生 $1$ 次中断恢复（\texttt{resume\_count}=1）：第 $1$ 次恢复于 2026-12-17T09:43:13+0800 从 \texttt{cache/latest.pt} 继续（\texttt{completed\_games}=430\,000，\texttt{env\_steps}=3\,053\,141\,858，\texttt{optimizer\_updates}=2\,981\,583）。本次中断由会话/进程中断造成；恢复时从 checkpoint 重新加载同一 run 的状态，要求 config fingerprint 与 eval seed list hash 一致，\textbf{未修改 seed、超参数或训练预算（$500\,000$ 局），也未改变 final checkpoint 规则}；它\textbf{不构成新的训练 run}（\texttt{n\_train\_runs}=1；恢复是同一 run 的续跑）。\texttt{resume\_history} 记录在 \texttt{run\_summary.json} 与对应 checkpoint 中；截至 $430\,000$ 局的训练进度与评估保留，此后的进度由恢复后的同一 run 继续写入；全部表格/图仍按单 run（\texttt{n\_train\_runs}=1）与 500,000 局预算解读。
+
+\subsection{为什么两种区间不能混用}
+
+2014 复现与 2014 论文相同，每种方法重复 \textbf{30 次独立训练}、每次 500,000 局；Table II 的每个数值是 30 次 run 的均值，“$\pm$”后是 30-run 均值的 95\% CI 半宽（$t_{0.975,29}s/\sqrt{30}$，其中 $s$ 为 30 个 run 统计量的样本标准差）。这是\textbf{跨训练 run} 的区间，刻画的是训练随机性（初始化、样本顺序、评估 seed 等）导致的 run 间波动。其学习曲线每 25,000 局取一点（共 20 点），中间点每次只评估 200 局/run，末点 500,000 局时每 run 评估 1,000 局。
+
+本任务要求两种新方法各只有 \textbf{1 次训练 run}（$n_{\mathrm{train\_runs}}=1$），因此不能、也没有报告跨训练 run 的标准差/CI。但为刻画最终 1,000 局评估的抽样不确定性，本报告仍给出固定 final checkpoint 的 \textbf{evaluation-game-level 95\% CI}：胜率用 Wilson score 区间，平均总分用以 1,000 局 episode score 为样本的 percentile bootstrap（10,000 次重采样、固定 seed 20261216）。它只回答“如果换一批 1,000 局评估，均值会波动多少”，\textbf{不包含}训练 run 之间的差异，因而通常比 30-run 区间窄得多；不能把新方法的区间与 2014 的 30-run 区间当成同一统计量，也不能直接相减或用“区间是否重叠”来宣称新方法优于/劣于 2014 方法。
+
+评估 seed 方面：2014 复现的评估以单个 RNG seed 顺序生成 1,000 局（学习曲线中间点为 200 局），未保存逐局 seed 列表；新方法使用固定的 1,000 个 seed（base$+i$，base 见 run\_summary；两新方法共用），并在 \texttt{evaluation\_episodes.csv} 中逐局记录。本次新方法 base 为 $21240617$。即使 base 数值与 2014 单流评估 seed 相同，评估随机流也不一致，因此新旧评估\textbf{不是} paired common-seed 评估；本报告的所有新旧对照都是\textbf{描述性}的，不做显著性检验。两种新方法之间使用同一组评估 seed，但同样只有各 1 次训练 run，其差异也不能外推为方法层面的统计结论。
+
+\subsection{硬件、软件与实现差异}
+
+2014 复现：CPU-only，CPU 为 Intel Core i9-14900HX (24 核)，Python 3.11 + Numba 0.68（原始论文为 2014 年 Java 实现；见 reproduce.tex）。 FC-CNN+TD-Afterstate：CPU 为 Intel(R) Core(TM) i9-14900HX（32 个逻辑核，31.7 GiB 内存）；GPU 为 NVIDIA GeForce RTX 4060 Laptop GPU（显存 8,188 MiB，驱动 617.71）；软件栈：Python 3.11.13; PyTorch 2.15.0+cu132; CUDA 13.2; cuDNN 92600; NumPy 2.4.6; Numba 0.68.1；操作系统：Windows-10-10.0.26300-SP0；训练设备字段为 \texttt{cuda}。 FC-CNN+Double DQN：CPU 为 Intel(R) Core(TM) i9-14900HX（32 个逻辑核，31.7 GiB 内存）；GPU 为 NVIDIA GeForce RTX 4060 Laptop GPU（显存 8,188 MiB，驱动 617.71）；软件栈：Python 3.11.13; PyTorch 2.15.0+cu132; CUDA 13.2; cuDNN 92600; NumPy 2.4.6; Numba 0.68.1；操作系统：Windows-10-10.0.26200-SP0；训练设备字段为 \texttt{cuda}。 两组实验的硬件、软件栈与实现语言均不同；本报告不假设相同硬件、相同算力预算或相同运行环境，也不将 wall-clock 或 CPU process time 直接当作算法效率比较。
+
+\subsection{新方法计时明细}
+
+\begin{table}[htbp]
+\centering
+\caption{两种新方法的计时与设备（单 run；CPU process time 不含 GPU kernel 时间，wall-clock 另计）。}
+\label{tab:new-timing-full}
+\footnotesize
+\setlength{\tabcolsep}{3.6pt}
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+Algorithm & CPU process [s] & Train wall [s] & Total wall [s] & Eval.\ wall [s] & Device \\
+\midrule
+FC-CNN+TD-Afterstate & $55\,748.0$ & $56\,828.6$ & $60\,566.7$ & $3\,554.6$ & GPU (CUDA) \\
+FC-CNN+Double DQN$^{\dagger}$ & $30\,228.9$ & $30\,754.4$ & $30\,805.4$ & $32.6$ & GPU (CUDA) \\
+\bottomrule
+\end{tabular}
+\par\vspace{3pt}
+\begin{minipage}{\linewidth}
+\footnotesize 数值自动取自各方法 \texttt{run\_summary.json} 的 \texttt{timing}（缺失时回退到 training\_progress.csv 末行）。单 run 点值无 CI；2014 三种方法的 CPU time（30-run 均值 $\pm$ 95\% CI 半宽）见正文与表~\ref{tab:five-methods}。训练 wall-clock、总 wall-clock、评估 wall-clock 的口径按 run\_summary 原样报告；总 wall 可能含评估与运行开销。
+\end{minipage}
+\end{table}
+
+\begin{itemize}
+\item \textbf{FC-CNN+TD-Afterstate}：CPU 为 Intel(R) Core(TM) i9-14900HX（32 个逻辑核，31.7 GiB 内存）；GPU 为 NVIDIA GeForce RTX 4060 Laptop GPU（显存 8,188 MiB，驱动 617.71）；软件栈：Python 3.11.13; PyTorch 2.15.0+cu132; CUDA 13.2; cuDNN 92600; NumPy 2.4.6; Numba 0.68.1；操作系统：Windows-10-10.0.26300-SP0；训练设备字段为 \texttt{cuda}。 FC-CNN+TD-Afterstate：训练 CPU process time 为 $55\,748.0$ s，训练 wall-clock 为 $56\,828.6$ s，总 wall-clock（含评估与运行开销，按 \texttt{run\_summary.timing} 原样报告）为 $60\,566.7$ s，其中评估 wall-clock 为 $3\,554.6$ s；process\_time 与训练 wall-clock 接近（$98.1\%$）；GPU kernel 时间不计入 process\_time，二者差异取决于 CPU 侧开销与 GPU 负载。
+\item \textbf{FC-CNN+Double DQN}：CPU 为 Intel(R) Core(TM) i9-14900HX（32 个逻辑核，31.7 GiB 内存）；GPU 为 NVIDIA GeForce RTX 4060 Laptop GPU（显存 8,188 MiB，驱动 617.71）；软件栈：Python 3.11.13; PyTorch 2.15.0+cu132; CUDA 13.2; cuDNN 92600; NumPy 2.4.6; Numba 0.68.1；操作系统：Windows-10-10.0.26200-SP0；训练设备字段为 \texttt{cuda}。 FC-CNN+Double DQN：训练 CPU process time 为 $30\,228.9$ s，训练 wall-clock 为 $30\,754.4$ s，总 wall-clock（含评估与运行开销，按 \texttt{run\_summary.timing} 原样报告）为 $30\,805.4$ s，其中评估 wall-clock 为 $32.6$ s；process\_time 与训练 wall-clock 接近（$98.3\%$）；GPU kernel 时间不计入 process\_time，二者差异取决于 CPU 侧开销与 GPU 负载。
+\end{itemize}
+
+\subsection{新方法固定超参数与跨任务适配}
+
+两种新方法的固定超参数、固定值来源与跨任务适配逐项列于附录~\ref{app:hyper} 的表~\ref{tab:hyper-full}；正文不重复列出。
+
+
+\section{五种方法的结果对比}\label{sec:comparison}
+
+\subsection{最终结果总览}
+
+\begin{table}[htbp]
+\centering
+\caption{五种方法的最终结果（2014 三种方法为已保存的 30-run 复现结果，每 run 500,000 局；新方法各为 1 次训练 run 的 final checkpoint，训练局数：FC-CNN+TD-Afterstate $500\,000$ 局；FC-CNN+Double DQN $250\,000$ 局（planned $500\,000$；early stop，user-authorized；非 500,000 局结果））。前三行：30-run 均值 $\pm$ 95\% CI 半宽；后两行：1 run 的 evaluation-game-level 95\% CI（方括号为 [low, high]）。}
+\label{tab:five-methods}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lccc@{}}
+\toprule
+Algorithm & Winning rate & Average total score & CPU time [s] \\
+\midrule
+Q-Learning & $0.4757 \pm 0.0065$ & $20\,394.8 \pm 154.8$ & $191.1 \pm 6.3$ \\
+TD-State & $0.9426 \pm 0.0035$ & $68\,708.8 \pm 986.8$ & $1\,937.5 \pm 139.4$ \\
+TD-Afterstate & $0.9033 \pm 0.0077$ & $51\,282.7 \pm 633.1$ & $740.4 \pm 29.4$ \\
+FC-CNN+TD-Afterstate & $0.9630\ [0.9494,\ 0.9730]$ & $174\,841.9\ [169\,827.8,\ 179\,862.2]$ & $55\,748.0$ \\
+FC-CNN+Double DQN$^{\dagger}$ & $0.0000\ [0.0000,\ 0.0038]$ & $4\,300.9\ [4\,158.2,\ 4\,446.6]$ & $30\,228.9$ \\
+\bottomrule
+\end{tabular}
+\par\vspace{3pt}
+\begin{minipage}{\linewidth}
+\footnotesize \textbf{格式与统计口径（不可混用）：}前三行由 \texttt{summary.json} 的 \texttt{algorithms} / \texttt{table.rows} 生成，数值与 \texttt{reproduce.tex} Table II 逐单元格核对一致，保留原有均值 $\pm$ 区间格式；其中“$\pm$”后为 30 次独立训练 run 均值的 95\% CI 半宽（$t_{0.975,29}s/\sqrt{30}$），CPU time 原样为 30-run 均值 $\pm$ 95\% CI 半宽。后两行为新方法单次训练 run 的最终评估：胜率用 Wilson 区间、平均总分用 10,000 次 percentile bootstrap（固定 seed 20261216），均为 evaluation-game-level 95\% CI，仅刻画 1,000 局评估抽样，不含训练 run 方差；CPU time 为单 run 的 process\_time（无 CI，GPU kernel 时间不计入）。训练 games：2014 每 run 500\,000 局（30 runs）；新方法 FC-CNN+TD-Afterstate $500\,000$ 局；FC-CNN+Double DQN $250\,000$ 局（planned $500\,000$；$^{\dagger}$ 用户授权 early stop）；evaluation games=1\,000；新方法 training runs=1（旧方法 30 runs）；CI over 1,000 evaluation games; one training run。两种区间的方差来源、评估样本方案与训练次数不同，不能混为同一统计量，也不能据此做显著性判断。 $^{\dagger}$ FC-CNN+Double DQN 经用户授权在 $250\,000$ 局提前停止（planned $500\,000$；$^{\dagger}$ early-stopped, user-authorized；非 500,000 局结果，未调参、未按评估分数挑选 checkpoint）。 FC-CNN+TD-Afterstate 在同一 run 内发生 $1$ 次中断恢复（\texttt{resume\_count}=1；未改 seed/超参数/预算，不构成新的训练 run）；详见第~\ref{sec:protocol-compare} 节。
+\end{minipage}
+\end{table}
+
+按最终指标的\textbf{点估计}排序（仅作描述，不是显著性检验；各方法区间口径见表~\ref{tab:five-methods}）：胜率由高到低为 FC-CNN+TD-Afterstate（$0.9630$） $>$ TD-State（$0.9426$） $>$ TD-Afterstate（$0.9033$） $>$ Q-Learning（$0.4757$） $>$ FC-CNN+Double DQN（$0.0000$）；平均总分由高到低为 FC-CNN+TD-Afterstate（$174\,841.9$） $>$ TD-State（$68\,708.8$） $>$ TD-Afterstate（$51\,282.7$） $>$ Q-Learning（$20\,394.8$） $>$ FC-CNN+Double DQN（$4\,300.9$）。两种新方法只有 1 次训练 run，2014 三种方法为 30-run 均值；排序差异不构成统计意义上的方法优劣结论。
+
+\subsection{新方法与 2014 复现的数值对照}\label{sec:vs-2014}
+
+FC-CNN+TD-Afterstate 的最终胜率点估计为 $0.9630$，高于 3 个、低于 0 个 2014 基线方法的 30-run 均值；平均总分为 $174\,841.9$，高于 3 个、低于 0 个基线均值。与同属 TD-afterstate 思路的 2014 TD-Afterstate 相比，胜率差 $+0.0597$、平均总分差 $+123\,559.2$。与 2014 胜率最高的 TD-State（$0.9426$）相比，胜率差 $+0.0204$；与 2014 平均总分最高的 TD-State（$68\,708.8$）相比，平均总分差 $+106\,133.1$。
+
+FC-CNN+Double DQN 的最终胜率点估计为 $0.0000$，高于 0 个、低于 3 个 2014 基线方法的 30-run 均值；平均总分为 $4\,300.9$，高于 0 个、低于 3 个基线均值。与同属 TD-afterstate 思路的 2014 TD-Afterstate 相比，胜率差 $-0.9033$、平均总分差 $-46\,981.8$。与 2014 胜率最高的 TD-State（$0.9426$）相比，胜率差 $-0.9426$；与 2014 平均总分最高的 TD-State（$68\,708.8$）相比，平均总分差 $-64\,407.9$。
+
+就点估计而言，本次两种新方法的最终胜率与 2014 三种方法的 30-run 均值互有高低，平均总分与 2014 三种方法的 30-run 均值互有高低。
+
+以上仅为描述性数值对照，不是显著性检验：2014 的区间是 30-run 均值 $\pm$ 95\% CI 半宽，新方法的区间是 1 run 的 evaluation-game-level 95\% CI（不含训练 run 方差）；二者评估 seed 未逐局配对，网络容量、优化器、探索/数据管线、训练预算与硬件/软件栈也不同。因此，即使新方法的点估计高于 2014 均值，也只如实报告该数值事实，不据此声称新方法优于 2014 方法，不声称“2048 专项最优”；反过来，若新方法不及 2014，本报告同样如实呈现，不通过替换 checkpoint、挑选 seed 或事后调参修饰结果。 另需注意：FC-CNN+Double DQN 只实际训练 $250\,000$ 局（planned $500\,000$；$^{\dagger}$ 用户授权 early stop），不是 500,000 局结果；其与 2014 或与 500,000 局方法之间的数值对照不能视为等训练预算对照。
+
+\textbf{Early stop 披露。}FC-CNN+Double DQN 的计划训练预算为 $500\,000$ 局，但只实际训练了 $250\,000$ 局（$50.0\%$），随后由 user 授权提前停止（$^{\dagger}$ early-stopped, user-authorized；\texttt{early\_stop.authorized\_by}=user，记录时间 2026-12-16T22:03:27+0800）。停止时 1,000 局评估为：胜率 $0.0000$（95\% CI $0.0000$--$0.0038$），平均总分 $4\,300.9$（95\% CI $4\,158.2$--$4\,446.6$），单局最高 tile $1\,024$，4096 达成率 $0.0000$。这是固定配置、固定超参数下的负结果：到停止时仍未学会稳定合成 2048；超参数中途未修改（\texttt{hyperparameters\_changed}=False）；未按评估分数挑选 checkpoint（\texttt{checkpoint\_selected\_by\_score}=False）。最终模型即停止时的 checkpoint（不是按分数选出的中途模型）。该结果\textbf{不是 500,000 局结果}，不能与 TD-afterstate 的 500,000 局结果等同，也不能外推为 Double DQN 或该架构在其他设置下的性能上限；与 2014 基线的比较还须考虑训练局数不同。
+
+\subsection{CPU time、wall-clock 与设备的关系}\label{sec:time-compare}
+
+2014 三种方法的纯训练 CPU 时间（30-run 均值 $\pm$ 95\% CI 半宽，读自 summary.json 并与 reproduce.tex 一致）为：Q-Learning $191.1 \pm 6.3$ s，TD-State $1\,937.5 \pm 139.4$ s，TD-Afterstate $740.4 \pm 29.4$ s。FC-CNN+TD-Afterstate 的训练 CPU process time 为 $55\,748.0$ s（单 run，无 CI），训练 wall-clock 为 $56\,828.6$ s；与 2014 TD-Afterstate 的 30-run 均值 $740.4$ s 相比，比值为 $75.30$；与 2014 TD-State 的 30-run 均值 $1\,937.5$ s 相比，比值为 $28.77$；wall-clock 为 CPU process time 的 $1.02$ 倍。 FC-CNN+Double DQN 的训练 CPU process time 为 $30\,228.9$ s（单 run，无 CI），训练 wall-clock 为 $30\,754.4$ s；与 2014 TD-Afterstate 的 30-run 均值 $740.4$ s 相比，比值为 $40.83$；与 2014 TD-State 的 30-run 均值 $1\,937.5$ s 相比，比值为 $15.60$；wall-clock 为 CPU process time 的 $1.02$ 倍。这些数值/比值只描述本次运行在各自实现与硬件下的资源开销：2014 为 CPU 上 NumPy/Numba 的 n-tuple 学习，新方法为 PyTorch GPU 深度学习；GPU kernel / CUDA 时间不计入 process\_time，CPU 核数/频率、内存与软件栈均不同，且新方法只有 1 次 run、旧方法为 30-run 均值。因此 CPU time 与 wall-clock 都不能用来严格比较算法效率或声称相同算力预算。 另需注意：FC-CNN+Double DQN 只训练到 $250\,000$ 局（planned $500\,000$；$^{\dagger}$ 用户授权 early stop），其 CPU/wall 时间是该 early-stop run 的实际消耗，不能与 500,000 局 run 按相同训练预算直接比较。
+
+\begin{itemize}
+\item \textbf{FC-CNN+TD-Afterstate}：FC-CNN+TD-Afterstate：训练 CPU process time 为 $55\,748.0$ s，训练 wall-clock 为 $56\,828.6$ s，总 wall-clock（含评估与运行开销，按 \texttt{run\_summary.timing} 原样报告）为 $60\,566.7$ s，其中评估 wall-clock 为 $3\,554.6$ s；process\_time 与训练 wall-clock 接近（$98.1\%$）；GPU kernel 时间不计入 process\_time，二者差异取决于 CPU 侧开销与 GPU 负载。
+\item \textbf{FC-CNN+Double DQN}：FC-CNN+Double DQN：训练 CPU process time 为 $30\,228.9$ s，训练 wall-clock 为 $30\,754.4$ s，总 wall-clock（含评估与运行开销，按 \texttt{run\_summary.timing} 原样报告）为 $30\,805.4$ s，其中评估 wall-clock 为 $32.6$ s；process\_time 与训练 wall-clock 接近（$98.3\%$）；GPU kernel 时间不计入 process\_time，二者差异取决于 CPU 侧开销与 GPU 负载。
+\end{itemize}
+
+\subsection{五种方法学习曲线对比}\label{sec:curves-compare}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.96\textwidth]{figures/winning_rate_vs_training_games.pdf}
+  \caption{五种方法的胜率随训练局数（$\times1000$）变化。2014 复现三种方法（实线，图例 Q-Learning、TD-State、TD-Afterstate）：30-run 均值，阴影带为 95\% CI 半宽；中间点为每次 200 局/run、末点 500k 为 1,000 局/run 的 30-run 均值。新方法（虚线/点划线，图例 FC-CNN+TD-Afterstate、FC-CNN+Double DQN）：单 run，FC-CNN+TD-Afterstate 51 个（0–500\,000 局）；FC-CNN+Double DQN 26 个（0–250\,000 局，early stop），每点 1,000 局；FC-CNN+Double DQN 曲线止于 250k（early stop）；阴影带为 evaluation-game-level 95\% Wilson CI。两张合并图共用同一图例名称、颜色、线型与标记；两种阴影的统计口径不同，不可混用（见第~\ref{sec:protocol-compare} 节）。}
+  \label{fig:merged-win}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.96\textwidth]{figures/mean_total_score_vs_training_games.pdf}
+  \caption{五种方法的平均总分（Average total score）随训练局数（$\times1000$）变化。2014 复现三种方法（实线）：30-run 均值，阴影带为 95\% CI 半宽；中间点 200 局/run、末点 1,000 局/run。新方法（虚线/点划线）：单 run，FC-CNN+TD-Afterstate 51 个（0–500\,000 局）；FC-CNN+Double DQN 26 个（0–250\,000 局，early stop），每点 1,000 局；FC-CNN+Double DQN 曲线止于 250k（early stop）；阴影带为 evaluation-game-level 95\% bootstrap CI（每点 1,000 局，10,000 次重采样，固定 seed 20261216）。图例名称、颜色、线型与胜率图完全一致。}
+  \label{fig:merged-score}
+\end{figure}
+
+2014 基线（30-run 均值曲线，中间点 200 局/run、末点 1,000 局/run）：Q-Learning：胜率在 500,000 局内未达到 $0.5$，胜率在 500,000 局内未达到 $0.9$；TD-State：胜率首次达到 $0.5$ 位于 $x=25\,\mathrm{k}$，胜率首次达到 $0.9$ 位于 $x=100\,\mathrm{k}$；TD-Afterstate：胜率首次达到 $0.5$ 位于 $x=50\,\mathrm{k}$，胜率首次达到 $0.9$ 位于 $x=400\,\mathrm{k}$。 新方法（单 run 曲线，每点 1,000 局；FC-CNN+Double DQN 曲线止于 $250\,000$ 局（planned $500\,000$；$^{\dagger}$ 用户授权 early stop））：FC-CNN+TD-Afterstate：胜率首次达到 $0.5$ 位于 $x=10\,\mathrm{k}$，胜率首次达到 $0.9$ 位于 $x=10\,\mathrm{k}$；FC-CNN+Double DQN：胜率在 $250\,000$ 局内未达到 $0.5$，胜率在 $250\,000$ 局内未达到 $0.9$。
+
+从各自参照 checkpoint 到各自最终点（胜率、平均总分；括号内为训练局数区间，单位 $\times1000$）：Q-Learning（250$\to$500k）胜率 $0.2950 \to 0.4757$、总分 $17\,351.6 \to 20\,394.8$；TD-State（250$\to$500k）胜率 $0.9295 \to 0.9426$、总分 $62\,657.5 \to 68\,708.8$；TD-Afterstate（250$\to$500k）胜率 $0.8917 \to 0.9033$、总分 $49\,278.6 \to 51\,282.7$；FC-CNN+TD-Afterstate（250$\to$500k）胜率 $0.9710 \to 0.9630$、总分 $107\,928.2 \to 174\,841.9$；FC-CNN+Double DQN（200$\to$250k）胜率 $0.0000 \to 0.0000$、总分 $5\,763.9 \to 4\,300.9$。
+
+新方法曲线峰值与最终模型：FC-CNN+TD-Afterstate 的中途最高胜率为 $0.9970$（$x=300\,\mathrm{k}$），高于最终点的 $0.9630$；按协议最终结果仍取 final checkpoint，未按中途最高点挑选；FC-CNN+Double DQN 的中途最高胜率为 $0.0010$（$x=140\,\mathrm{k}$），高于最终点的 $0.0000$；按协议最终结果仍取 final checkpoint，未按中途最高点挑选。
+
+需要再次说明：2014 曲线的中间点每次仅 200 局/run，末点 500k 为 1,000 局/run；新方法每个 checkpoint 都评估 1,000 局。
+曲线采样密度（25k vs 约 10k）、评估局数与 run 数（30-run 均值 vs 单 run）均不同，
+因此曲线的高低、拐点与交叉只能作描述性观察，不能把某一点的差距当作统计显著；胜率与总分的高低排序也可能不一致。
+
+\subsection{Post-hoc best checkpoint 参考（非正式结果）}\label{sec:posthoc-compare}
+
+\textbf{Post-hoc best checkpoint 参考（非正式结果、仅参考、未用于调参）。}正式结果不变：本报告所有主表、主图与正式结论仍只使用各自 final checkpoint（FC-CNN+TD-Afterstate $500\,000$ 局；FC-CNN+Double DQN $250\,000$ 局$^{\dagger}$）。best 是训练结束后为给用户一个可手动加载的参考模型而\textbf{事后（post-hoc）}选出的：仅从持久化的 50k 倍数 checkpoint（0, 50k, 100k, …，10k-only 快照不保留）中，按“1,000 局评估 \texttt{winning\_rate} 最高 → \texttt{mean\_total\_score} 最高 → \texttt{training\_games} 较小”选择；\texttt{best\_checkpoint\_*.json} 的 \texttt{candidates} 列出全部候选，本报告内置自检已用 \texttt{evaluation\_episodes.csv} 逐候选重算并核验评估数字与选择规则（见第~\ref{sec:reproduce-full} 节）。该选择使用了同一套 1,000 局评估，因此是 post-hoc、对评估集乐观的参考，不能作为无偏的性能估计、不能替代正式结果，也不能与正式结果混用；best 未用于调参、未用于挑选 final、未用于任何正式表格或正式图。UI 默认仍加载 final.pt；如需查看 best，可手动运行 \texttt{python main/play\_deep\_rl.py} \texttt{--checkpoint-root} \texttt{outputs/checkpoints/deep-rl/<method>/best.pt}（仅参考）。 FC-CNN+TD-Afterstate：formal final 为 $500\,000$ 局（max tile $16\,384$）；post-hoc best 为 $300\,000$ 局（max tile $16\,384$，11 个 50k 倍数候选）；post-hoc best 与 formal final 不同：best 的胜率 $0.9970$（较 formal 差 $+0.0340$）、平均总分 $221\,991.6$（较 formal 差 $+47\,149.8$）；该参考更高/更低都只是事后挑选的数值事实，不改变正式结果。 FC-CNN+Double DQN$^{\dagger}$：formal final 为 $250\,000$ 局（max tile $1\,024$）；post-hoc best 为 $200\,000$ 局（max tile $1\,024$，6 个 50k 倍数候选）；post-hoc best 与 formal final 不同：best 的胜率 $0.0000$（较 formal 差 $+0.0000$）、平均总分 $5\,763.9$（较 formal 差 $+1\,463.0$）；该参考更高/更低都只是事后挑选的数值事实，不改变正式结果。
+
+\begin{table}[htbp]
+\centering
+\caption{Formal final（正式结果）与 post-hoc best checkpoint（非正式参考；仅参考，未用于调参）对照。}
+\label{tab:posthoc-full}
+\footnotesize
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{@{}lccc@{}}
+\toprule
+Algorithm & Training games & Winning rate & Average total score \\
+\midrule
+\shortstack[l]{FC-CNN+TD-Afterstate\\{\footnotesize formal final}} & $500\,000$ & $0.9630\ [0.9494,\ 0.9730]$ & $174\,841.9\ [169\,827.8,\ 179\,862.2]$ \\
+\addlinespace[2pt]
+\shortstack[l]{FC-CNN+TD-Afterstate$^{\ast}$\\{\footnotesize post-hoc best（仅参考）}} & $300\,000$ & $0.9970\ [0.9912,\ 0.9990]$ & $221\,991.6\ [216\,205.7,\ 227\,657.0]$ \\
+\shortstack[l]{FC-CNN+Double DQN$^{\dagger}$\\{\footnotesize formal final}} & $250\,000$ & $0.0000\ [0.0000,\ 0.0038]$ & $4\,300.9\ [4\,158.2,\ 4\,446.6]$ \\
+\shortstack[l]{FC-CNN+Double DQN$^{\dagger}$$^{\ast}$\\{\footnotesize post-hoc best（仅参考）}} & $200\,000$ & $0.0000\ [0.0000,\ 0.0038]$ & $5\,763.9\ [5\,648.6,\ 5\,876.9]$ \\
+\bottomrule
+\end{tabular}
+\par\vspace{3pt}
+\begin{minipage}{\linewidth}
+\footnotesize $^{\ast}$ post-hoc best 行为非正式参考（\textbf{仅参考}，未用于调参、未用于选择 final、未用于任何正式表格/图或结论）；formal final 行为正式结果，用于表~\ref{tab:five-methods}、合并图与全部正式比较。best 仅从持久化的 50k 倍数 checkpoint（0, 50k, 100k, …）中按“1,000 局评估 winning\_rate 最高 → mean\_total\_score 最高 → training\_games 较小”事后选出，candidates 与逐候选重算见 \texttt{best\_checkpoint\_*.json} 及第~\ref{sec:reproduce-full} 节；best 的 CI 为同一套 1,000 局评估的 evaluation-game-level 95\% CI，因事后在同一评估上选择而偏乐观，不能作为无偏性能估计。$^{\dagger}$ 表示 early-stopped（planned 500,000，用户授权；DDQN 实际 250,000 局，非 500,000 局结果）。
+\end{minipage}
+\end{table}
+
+\subsection{讨论：与 2014 复现的关系、适配披露与局限}\label{sec:discussion-compare}
+
+新方法的固定超参数、跨任务参数来源与适配已在第~2 节与表~\ref{tab:hyper-full} 中披露；下面集中说明与 2014 复现的对照关系与主要局限。
+
+\begin{enumerate}
+\item \textbf{2014 基线未重训且未被修改。}三种 2014 方法的数值来自已保存的 30-run 复现结果与学习曲线，本次任务没有重跑、重训或调参任何 2014 方法；其原始文件哈希、Table II 交叉校验与审计快照比对见第~\ref{sec:data} 节。
+\item \textbf{新方法单 run，不能给方法层面的统计结论。}两种新方法各只有 1 次训练 run；其 95\% CI 是 evaluation-game-level 区间，只反映 1,000 局评估抽样，不含训练随机性。没有多 seed、没有跨 run SD/CI、没有消融或超参数搜索；排序与差值只是本次观测的描述。 FC-CNN+TD-Afterstate 的 1 次中断恢复（\texttt{resume\_count}=1）是同一 run 内从已保存 checkpoint 的续跑，不增加训练 run 数（\texttt{n\_train\_runs} 仍为 1），也未修改 seed、超参数或训练预算；恢复记录与时间线见第~\ref{sec:protocol-compare} 节与 \texttt{resume\_history}。
+\item \textbf{FC-CNN+Double DQN 的 early stop：不是 500,000 局结果。}FC-CNN+Double DQN 计划训练 $500\,000$ 局，但只实际训练到 $250\,000$ 局（$50.0\%$）后由用户授权提前停止（\texttt{early\_stop.authorized\_by}=user）。停止时固定配置仍未学会稳定合成 2048（见第~\ref{sec:vs-2014} 节），属固定超参数下的负结果；训练期间未调参、未按评估分数挑选 checkpoint（\texttt{hyperparameters\_changed}=false、\texttt{checkpoint\_selected\_by\_score}=false），最终模型即 250,000 局 checkpoint。该结果\textbf{不能表述为 500,000 局结果}，也不能外推为 Double DQN 或该架构在其他设置下的上限；与 TD-afterstate（500,000 局）及 2014 基线的比较须考虑训练局数不同。
+\item \textbf{统计口径与评估协议不同，不能混用。}2014 复现为 30-run 均值 $\pm$ 95\% CI 半宽（$t_{0.975,29}s/\sqrt{30}$），中间曲线点每次 200 局/run、末点 1,000 局/run；新方法为单 run 的 evaluation-game-level Wilson/bootstrap 95\% CI，每点 1,000 局（FC-CNN+TD-Afterstate 51 个点（0–500\,000 局）、FC-CNN+Double DQN 26 个点（0–250\,000 局））。此外，2014 的评估由单个 RNG seed 顺序驱动（未保存逐局 seed 列表），新方法使用 base$+i$ 的 1,000 个逐局 seed；新旧评估不能逐局配对，本报告不做任何配对检验或显著性声明。
+\item \textbf{参数跨任务来源与协议差异。}FC-CNN/Global Embedding 结构来自 [2]，TD-afterstate 与 Adam/batch1K/初始化等来自 [3]，Double DQN 目标来自 [4]，RMSprop/replay/target/$\varepsilon$ 等稳定化设置来自 [5] 的 DQN Atari 配置并适配 2048（$\gamma=1.0$、无 reward clipping、评估 $\varepsilon=0$，无 PER/dueling/n-step）。这些不是 2048 专项最优参数，未做调参。为保持 2014 初始状态分布，disable restart、S-jump/jump-start 与对称增强；计划训练预算 500,000 games（FC-CNN+Double DQN 经用户授权在 250,000 局提前停止） 远小于 [2] 的 $5\times10^8$ actions，不能声称复现 [2] 的协议或高分结果。
+\item \textbf{硬件、软件与模型容量不同。}2014 为 CPU-only 的 NumPy/Numba n-tuple 学习（17-tuple，860,625 权重）；新方法为 PyTorch GPU 网络（约 2.9M 参数），GPU kernel 时间不计入 process\_time。CPU 时间、wall-clock 与训练吞吐都受实现、硬件与软件栈影响，不能作为算法效率的严格对照；本报告不制造“相同硬件/相同算力”的假象。
+\item \textbf{不声称 2048 专项最优。}两种新方法的实际数值已如实报告：若高于 2014 点估计，仅作数值事实陈述；若低于或仅落在 2014 三种方法范围内，同样如实说明。所有方法均为 1-ply greedy、无 Expectimax/MCTS 搜索、无步数上限，目标沿用 2014 的未折扣累计分数协议（$\gamma=1.0$、原始 merge reward、达到 2048 后继续），不等同于追求“最快达到 2048”或任何单一指标最优；最终结果取各自停止时的 final checkpoint（FC-CNN+TD-Afterstate $500\,000$ 局；FC-CNN+Double DQN $250\,000$ 局（planned $500\,000$；$^{\dagger}$ 用户授权 early stop，非 500,000 局结果）），未按中途峰值择优。第~\ref{sec:posthoc-compare} 节的 post-hoc best 仅是事后从持久化 50k 倍数 checkpoint 中按评估分数选出的参考（best.pt），不替代 final、未用于调参，也不进入任何正式表格、正式图或结论。
+\end{enumerate}
+
+
+\section{复现命令与文件路径}\label{sec:reproduce-full}
+
+以下命令在项目根目录、\texttt{rl} 环境（Python 3.11；\path{D:/ProgramData/miniconda3/envs/rl/python.exe}）下运行：
+\begin{verbatim}
+# 1) 校验新方法最终结果并生成 new-method 报告与学习曲线
+python main/evaluate_deep_rl.py --all
+# 2) 读取 2014 已有数据（只读、不重训）并生成五方法合并图、合并 CSV 与报告
+python main/compare_deep_rl.py --include-existing-2014
+# 3) 在 outputs/reports/full 下重新编译本文（tectonic 0.17.0 / XeTeX / Fandol）
+cd outputs/reports/full
+tectonic -X compile deep_rl_comparison.tex --keep-logs
+\end{verbatim}
+
+\textbf{可重复性与自检。}两个脚本均可重复运行：新方法日志只读，bootstrap 固定 seed 20261216 与 10,000 次重采样，绘图使用确定性数据与固定样式；每次运行重新校验日志、重算 CI、核对 2014 的 Table II/曲线/协议并重写报告，数值不会漂移。脚本内置自检包括：新方法 77 个 checkpoint（FC-CNN+TD-Afterstate 51 个（0–500\,000 局）；FC-CNN+Double DQN 26 个（0–250\,000 局，early stop））的逐局重算（155 项结构化检查）、
+2014 基线只读交叉校验（49/49 项通过）、
+合并 CSV 行数（137 行）、
+报告数值是否确实出现在 .tex 中、图文件与 PDF 是否存在等。详细记录见 \path{outputs/logs/deep-rl/report/comparison_manifest.json} 与 \path{outputs/logs/deep-rl/report/baseline_crosscheck.json}。报告代码另带合成数据自测：\texttt{python -m src.deep\_rl.reporting.selftest}（在系统临时目录运行，不触碰正式 outputs）。
+
+\textbf{本报告生成/读取的文件。}
+\begin{itemize}
+  \item 只读基线：\path{outputs/logs/training/learning_curves.csv}、\path{outputs/logs/training/summary.json}、\path{outputs/reports/reproduce/reproduce.tex}（及其 figures；未修改）。
+  \item 只读新方法日志：\path{outputs/logs/deep-rl/} 下各方法目录中的 \path{training_progress.csv}、\path{evaluation_episodes.csv}、\path{run_summary.json}、\path{config_resolved.yaml}；以及 \path{outputs/checkpoints/deep-rl/} 下各方法目录中的 \path{final.pt}。
+  \item 合并数据与校验：\path{outputs/logs/deep-rl/report/} 下的 \path{merged_curves.csv}、\path{merged_final_table.csv}、\path{baseline_crosscheck.json}、\path{comparison_manifest.json}、\path{evaluation_manifest.json}。
+  \item 合并图：\path{outputs/figures/deep-rl/} 下的 \path{winning_rate_vs_training_games}（\texttt{.png} / \texttt{.pdf}）与 \path{mean_total_score_vs_training_games}（\texttt{.png} / \texttt{.pdf}）；报告内嵌矢量副本在 \path{outputs/reports/full/figures/}。
+  \item 报告：\path{outputs/reports/full/deep_rl_comparison.tex}、\path{outputs/reports/full/deep_rl_comparison.pdf}（及 Tectonic 日志 \path{deep_rl_comparison.log}）。
+  \item 新方法单独报告：\path{outputs/reports/deep-rl/deep_rl.pdf} 与各方法目录中的 \path{final_evaluation.json}。
+\end{itemize}
+
+\clearpage
+\appendix
+\section{新方法固定超参数与来源}\label{app:hyper}
+
+\begin{table}[H]
+\centering
+\caption{两种新方法的固定超参数与来源（数值自动读取自 \texttt{config\_resolved.yaml}；训练前固定，未调参）。}
+\label{tab:hyper-full}
+\footnotesize
+\setlength{\tabcolsep}{2.8pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{2.0cm}>{\raggedright\arraybackslash}p{5.25cm}>{\raggedright\arraybackslash}p{5.25cm}>{\raggedright\arraybackslash}p{2.5cm}@{}}
+\toprule
+项目 & FC-CNN+TD-Afterstate & FC-CNN+Double DQN & 固定值来源 / 适配说明 \\
+\midrule
+输入编码与骨干网络 & value 16 通道 + position 8 通道 one-hot；FC Global Embedding（$384\to32\to128$）reshape 为 $8\times4\times4$ 拼回 24 通道；CNN $24\to256\to512$；FC $2048\to1024\to256$ & 与左侧完全相同的 FC-CNN + Global Embedding 骨干（两方法参数独立、分别训练） & [2] Wang \& Matsuzaki (2022) \\
+输出头 / 参数量 & V(s)（1 维）；$2\,927\,009$ 参数 & Q(s,a)（4 维）；$2\,927\,780$ 参数 & 结构 [2]；参数量取自 run\_summary \\
+权重初始化 & 截断正态：均值 0，标准差 0.1，截断 $\pm2\sigma$ & 截断正态：均值 0，标准差 0.1，截断 $\pm2\sigma$ & [3] Matsuzaki (2021) \\
+优化器 & Adam（beta1=0.9，beta2=0.999，epsilon=$10^{-7}$） & RMSprop（alpha=0.95，epsilon=0.01，momentum=0） & [3]；[5] Mnih et al. (2015) \\
+学习率 / batch 大小 & 学习率 0.001；batch 大小 1\,024 afterstates & 学习率 0.00025；batch 大小 32 transitions & [3]（batch1K）；[5]（batch 32） \\
+损失函数 & MSE（目标不缩放） & MSE（目标不缩放） & [3]；[5] \\
+学习目标 / 目标网络 & TD-afterstate 半梯度：$y_t=r(s_{t+1},a_{t+1})+V_\theta(z_{t+1})$，终局目标 0；$\mathcal{L}=\tfrac12(V_\theta(z_t)-\operatorname{stopgrad}(y_t))^2$；当前动作奖励不计入 $V(z_t)$；无独立 target network（单价值网络 + stop-gradient 半梯度目标） & Double DQN：$a^*=\arg\max_{a'\in A(s')}Q_\theta(s',a')$，$y=r+\gamma Q_{\theta^-}(s',a^*)$，终止时 $y=r$；target 计算在 \texttt{no\_grad} 下；每 10\,000 次 optimizer updates 硬更新（online 参数直接复制到 target）；target 初始化为 online 副本 & [3] 半梯度；[4] Double DQN；[5] target 更新 \\
+经验生成 / 回放 & 5 个 generator；FIFO queue（容量 16\,384 afterstates）；顺序取 batch、打乱=否、无优先回放 & replay 容量 1\,000\,000 transitions；warmup 50\,000；每 4 个 env steps 更新 1 次；采样方式=uniform & [2,3] generator/FIFO；[5] replay \\
+探索策略 & 配置中无 $\varepsilon$ 字段；generator 按当前 greedy 策略采样（平局用 seeded RNG，不固定偏向） & $\varepsilon$：1 $\to$ 0.1，按 env steps 线性退火 1\,000\,000 步，之后保持 0.1；评估 $\varepsilon=0$ & 配置固定；[5] $\varepsilon$ 退火，评估 $\varepsilon=0$ 为本项目协议 \\
+折扣与奖励 & $\gamma=1$；原始 merge reward；reward shaping=否；reward clipping=否；达到 2048 后继续=是；无步数上限 & $\gamma=1$；原始 merge reward；reward shaping=否；reward clipping=否；达到 2048 后继续=是；无步数上限 & [1] 环境协议；$\gamma=1.0$ 为显式适配 \\
+训练稳定化 / 协议约束 & restart=否；S-jump/jump-start=否；对称增强=否；n-step=1；优先回放=--；dueling=-- & restart=否；S-jump/jump-start=否；对称增强=否；n-step=1；优先回放=否；dueling=否 & 本项目主实验协议（不采用 restart / S-jump） \\
+评估协议 & greedy（$\varepsilon=0$）；每 10\,000 局评估 1\,000 局；固定 1\,000 个 evaluation seed；最终 checkpoint 为 final & greedy（$\varepsilon=0$）；每 10\,000 局评估 1\,000 局；固定 1\,000 个 evaluation seed；最终 checkpoint 为 final & 任务协议；[1] 的 1,000 局评估 \\
+\bottomrule
+\end{tabular}
+\par\vspace{3pt}
+\begin{minipage}{\linewidth}
+\footnotesize FC-CNN 结构来自 [2]；TD-afterstate 与 Adam/batch1K/初始化等来自 [3]；Double DQN 目标来自 [4]；RMSprop/replay/target/$\varepsilon$ 等稳定化设置来自 [5] 的 DQN Atari 配置并显式适配 2048（$\gamma=1.0$、无 reward clipping、评估 $\varepsilon=0$，无 PER/dueling/n-step）。两方法均关闭 restart、S-jump/jump-start 与对称增强以保持 2014 初始状态分布；计划训练预算 500,000 games（FC-CNN+Double DQN 经用户授权在 250,000 局提前停止） 远小于 [2] 的 $5\times10^8$ actions。这些不是 2048 专项最优参数，本文不声称逐字复现 [2] 的训练协议或其高分结果。
+\end{minipage}
+\end{table}
+
+\vspace{6pt}
+\begin{center}\small\textbf{参考文献}\end{center}
+\vspace{-8pt}
+{\small
+\noindent [1] M. Szubert and W. Ja\'skowski, ``Temporal Difference Learning of N-Tuple Networks for the Game 2048,'' in \emph{Proc. IEEE Conference on Computational Intelligence and Games (CIG)}, 2014, pp. 1--8. DOI: 10.1109/CIG.2014.6932907.
+
+\noindent [2] W. Wang and K. Matsuzaki, ``Improving DNN-based 2048 Players with Global Embedding,'' in \emph{IEEE Conference on Games (CoG)}, 2022.
+
+\noindent [3] K. Matsuzaki, ``Developing Value Networks for Game 2048 with Reinforcement Learning,'' \emph{Journal of Information Processing}, vol. 29, pp. 336--346, 2021. DOI: 10.2197/ipsjjip.29.336.
+
+\noindent [4] H. van Hasselt, A. Guez, and D. Silver, ``Deep Reinforcement Learning with Double Q-learning,'' in \emph{Proc. AAAI}, 2016, pp. 2094--2100.
+
+\noindent [5] V. Mnih et al., ``Human-level control through deep reinforcement learning,'' \emph{Nature}, vol. 518, pp. 529--533, 2015. DOI: 10.1038/nature14236.
+}
+
+
+\end{document}
