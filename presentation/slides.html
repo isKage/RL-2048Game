@@ -1,0 +1,1167 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>为什么 Double DQN 在 2048 上拿了 0% 胜率？—— Afterstate 与 2048 强化学习</title>
+  <link rel="stylesheet" href="assets/katex/katex.min.css" />
+  <script src="assets/katex/katex.min.js"></script>
+  <script src="assets/katex/auto-render.min.js"></script>
+  <style>
+    :root {
+      --bg: #f6f7f9;
+      --surface: #ffffff;
+      --navy: #162d4c;
+      --navy-soft: #254773;
+      --ink: #1f2937;
+      --muted: #5b6778;
+      --border: #e2e8f0;
+      --amber: #d97706;
+      --amber-bg: #fef3c7;
+      --teal: #0f766e;
+      --teal-bg: #ccfbf1;
+      --red: #be123c;
+      --red-bg: #ffe4e6;
+      --blue-bg: #e0ecff;
+      --slide-w: 1280px;
+      --slide-h: 720px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      background: #111827;
+      font-family: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      color: var(--ink);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* Stage for screen presentation */
+    .deck {
+      width: 100%;
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      position: relative;
+    }
+
+    .slide {
+      width: var(--slide-w);
+      height: var(--slide-h);
+      background: var(--bg);
+      position: relative;
+      overflow: hidden;
+      display: none;
+      flex-direction: column;
+      padding: 44px 56px 38px 56px;
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.45);
+      transform-origin: center center;
+    }
+
+    .slide.active {
+      display: flex;
+    }
+
+    /* Overview mode on screen */
+    body.overview {
+      overflow: auto;
+      background: #1e293b;
+    }
+    body.overview .deck {
+      height: auto;
+      flex-wrap: wrap;
+      gap: 28px;
+      padding: 36px 24px 88px;
+      overflow: visible;
+    }
+    body.overview .slide {
+      display: flex;
+      transform: none !important;
+      zoom: 0.44;
+      cursor: pointer;
+      border-radius: 10px;
+    }
+
+    /* Top accent bar & footer */
+    .slide::before {
+      content: "";
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      height: 6px;
+      background: linear-gradient(90deg, var(--navy) 0%, var(--navy-soft) 65%, var(--amber) 100%);
+    }
+
+    .slide-header {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      margin-bottom: 22px;
+      border-bottom: 1.5px solid var(--border);
+      padding-bottom: 12px;
+    }
+
+    .slide-kicker {
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--amber);
+      margin-bottom: 4px;
+    }
+
+    .slide-title {
+      font-size: 31px;
+      font-weight: 800;
+      color: var(--navy);
+      letter-spacing: -0.01em;
+      line-height: 1.2;
+    }
+
+    .slide-body {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 18px;
+      min-height: 0;
+    }
+
+    .slide-footer {
+      margin-top: 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    .page-num {
+      font-weight: 700;
+      color: var(--navy);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Common layout helpers */
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
+    .grid-12 { display: grid; grid-template-columns: 1.12fr 0.88fr; gap: 24px; align-items: stretch; }
+    .grid-46 { display: grid; grid-template-columns: 0.92fr 1.08fr; gap: 24px; align-items: stretch; }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 20px 22px;
+      box-shadow: 0 2px 10px rgba(22, 45, 76, 0.04);
+    }
+
+    .card-navy {
+      background: var(--navy);
+      color: #f8fafc;
+      border: none;
+    }
+    .card-navy .muted { color: #cbd5e1; }
+
+    .card-accent-teal { border-top: 4px solid var(--teal); }
+    .card-accent-red { border-top: 4px solid var(--red); }
+    .card-accent-amber { border-top: 4px solid var(--amber); }
+    .card-accent-navy { border-top: 4px solid var(--navy); }
+
+    .badge {
+      display: inline-block;
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 12.5px;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+    }
+    .badge-teal { background: var(--teal-bg); color: var(--teal); }
+    .badge-red { background: var(--red-bg); color: var(--red); }
+    .badge-amber { background: var(--amber-bg); color: #b45309; }
+    .badge-blue { background: var(--blue-bg); color: var(--navy); }
+
+    h3 {
+      font-size: 19px;
+      font-weight: 700;
+      color: var(--navy);
+      margin-bottom: 10px;
+    }
+
+    p, li {
+      font-size: 16.5px;
+      line-height: 1.58;
+      color: var(--ink);
+    }
+
+    ul.clean {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    ul.clean li {
+      padding-left: 18px;
+      position: relative;
+    }
+    ul.clean li::before {
+      content: "";
+      position: absolute;
+      left: 0;
+      top: 10px;
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--amber);
+    }
+
+    .muted { color: var(--muted); }
+    .small { font-size: 14px; line-height: 1.48; }
+    .tiny { font-size: 12.5px; line-height: 1.4; }
+
+    .math-box {
+      background: #f8fafc;
+      border: 1px solid #dbe4f0;
+      border-left: 4px solid var(--navy);
+      border-radius: 10px;
+      padding: 12px 16px;
+      margin: 10px 0 4px;
+      overflow-x: visible;
+    }
+    .math-box.teal { border-left-color: var(--teal); background: #f2fbfa; }
+    .math-box.red { border-left-color: var(--red); background: #fff5f7; }
+    .math-box.amber { border-left-color: var(--amber); background: #fffbeb; }
+
+    .katex { font-size: 1.06em; }
+    .katex-display { margin: 0.35em 0 !important; }
+
+    /* Cover slide */
+    .slide-cover {
+      background: linear-gradient(135deg, #10233d 0%, #1a365d 58%, #204574 100%);
+      color: #ffffff;
+      padding: 58px 66px 46px;
+    }
+    .slide-cover::before {
+      background: linear-gradient(90deg, var(--amber) 0%, #fbbf24 100%);
+      height: 7px;
+    }
+    .cover-grid {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 1.32fr 0.68fr;
+      gap: 40px;
+      align-items: center;
+    }
+    .cover-tag {
+      display: inline-block;
+      background: rgba(251, 191, 36, 0.16);
+      border: 1px solid rgba(251, 191, 36, 0.45);
+      color: #fcd34d;
+      padding: 6px 14px;
+      border-radius: 999px;
+      font-size: 14px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      margin-bottom: 22px;
+    }
+    .cover-title {
+      font-size: 46px;
+      font-weight: 800;
+      line-height: 1.18;
+      letter-spacing: -0.02em;
+      margin-bottom: 18px;
+      color: #ffffff;
+    }
+    .cover-title span { color: #fbbf24; }
+    .cover-sub {
+      font-size: 20px;
+      line-height: 1.55;
+      color: #cbd5e1;
+      margin-bottom: 34px;
+      max-width: 680px;
+    }
+    .cover-meta {
+      display: flex;
+      gap: 28px;
+      font-size: 15px;
+      color: #94a3b8;
+      border-top: 1px solid rgba(255,255,255,0.16);
+      padding-top: 18px;
+    }
+    .cover-meta strong { color: #e2e8f0; }
+
+    /* Mini 2048 visual on cover */
+    .cover-panel {
+      background: rgba(255, 255, 255, 0.07);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 18px;
+      padding: 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+    .board-2048 {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+      background: #bbada0;
+      padding: 10px;
+      border-radius: 12px;
+    }
+    .tile {
+      aspect-ratio: 1;
+      border-radius: 7px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 800;
+      font-size: 17px;
+      color: #776e65;
+      background: #cdc1b4;
+    }
+    .t-2 { background: #eee4da; }
+    .t-4 { background: #ede0c8; }
+    .t-16 { background: #f59563; color: #fff; }
+    .t-64 { background: #f65e3b; color: #fff; }
+    .t-256 { background: #edcc61; color: #fff; font-size: 15px; }
+    .t-1024 { background: #edc53f; color: #fff; font-size: 13px; }
+    .t-2048 { background: #edc22e; color: #fff; font-size: 13px; box-shadow: 0 0 14px rgba(237,194,46,0.7); }
+    .t-16384 { background: #1e293b; color: #fbbf24; font-size: 12px; border: 1.5px solid #fbbf24; }
+
+    .cover-kpi-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+    }
+    .cover-kpi {
+      background: rgba(15, 23, 42, 0.52);
+      border-radius: 12px;
+      padding: 12px 14px;
+      text-align: center;
+    }
+    .cover-kpi .num { font-size: 28px; font-weight: 800; line-height: 1.1; }
+    .cover-kpi .lbl { font-size: 12px; color: #cbd5e1; margin-top: 4px; }
+
+    /* Flow diagram on Slide 2 */
+    .flow-strip {
+      display: grid;
+      grid-template-columns: 1fr auto 1.25fr auto 1fr;
+      align-items: center;
+      gap: 12px;
+      background: var(--surface);
+      border: 1.5px solid var(--border);
+      border-radius: 16px;
+      padding: 20px 26px;
+    }
+    .flow-node {
+      border-radius: 12px;
+      padding: 14px 16px;
+      text-align: center;
+      border: 1.5px solid var(--border);
+      background: #f8fafc;
+    }
+    .flow-node.highlight {
+      background: #ecfdf5;
+      border-color: var(--teal);
+      box-shadow: 0 0 0 3px rgba(15, 118, 110, 0.1);
+    }
+    .flow-arrow {
+      text-align: center;
+      color: var(--navy);
+      font-size: 13.5px;
+      font-weight: 700;
+      padding: 0 6px;
+    }
+    .flow-arrow .arr {
+      font-size: 24px;
+      line-height: 1;
+      display: block;
+      margin: 2px 0;
+      color: var(--amber);
+    }
+
+    /* Compact table */
+    table.clean-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 14.5px;
+    }
+    table.clean-table th {
+      text-align: left;
+      padding: 10px 10px;
+      background: #edf2f7;
+      color: var(--navy);
+      font-weight: 700;
+      border-bottom: 2px solid #cbd5e1;
+      font-size: 13.5px;
+    }
+    table.clean-table td {
+      padding: 10px 10px;
+      border-bottom: 1px solid var(--border);
+      font-variant-numeric: tabular-nums;
+    }
+    table.clean-table tr.row-best {
+      background: #ecfdf5;
+      font-weight: 700;
+    }
+    table.clean-table tr.row-fail {
+      background: #fff1f2;
+      font-weight: 700;
+    }
+    .num-right { text-align: right; }
+
+    /* Figures */
+    .fig-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+    }
+    .fig-card img {
+      width: 100%;
+      height: auto;
+      max-height: 220px;
+      object-fit: contain;
+      display: block;
+    }
+    .fig-cap {
+      font-size: 12.5px;
+      color: var(--muted);
+      margin-top: 4px;
+      font-weight: 600;
+    }
+
+    /* Big metric pill */
+    .big-num {
+      font-size: 38px;
+      font-weight: 800;
+      line-height: 1.05;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Timeline on Slide 8 */
+    .timeline {
+      display: grid;
+      grid-template-columns: 1fr auto 1fr auto 1.15fr;
+      align-items: stretch;
+      gap: 10px;
+    }
+    .t-arrow {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 24px;
+      font-weight: 800;
+      color: var(--amber);
+    }
+
+    /* Takeaway strip on Slide 9 */
+    .takeaway-item {
+      display: grid;
+      grid-template-columns: 56px 1fr;
+      gap: 18px;
+      align-items: center;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 18px 24px;
+    }
+    .takeaway-num {
+      width: 48px;
+      height: 48px;
+      border-radius: 12px;
+      background: var(--navy);
+      color: #fbbf24;
+      font-size: 22px;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    /* Floating screen-only controls */
+    .controls {
+      position: fixed;
+      bottom: 18px;
+      right: 22px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: rgba(15, 23, 42, 0.84);
+      backdrop-filter: blur(8px);
+      padding: 7px 12px;
+      border-radius: 999px;
+      color: #f8fafc;
+      font-size: 13px;
+      z-index: 999;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+    }
+    .controls button {
+      background: rgba(255, 255, 255, 0.12);
+      color: #fff;
+      border: none;
+      border-radius: 999px;
+      padding: 5px 11px;
+      font-size: 12.5px;
+      cursor: pointer;
+      font-weight: 600;
+    }
+    .controls button:hover { background: rgba(255, 255, 255, 0.24); }
+    .controls .counter { min-width: 48px; text-align: center; font-variant-numeric: tabular-nums; }
+
+    /* Print / PDF export rules */
+    @page {
+      size: 1280px 720px;
+      margin: 0;
+    }
+
+    @media print {
+      html, body {
+        width: 1280px;
+        height: auto;
+        background: #ffffff;
+        overflow: visible;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+      }
+      .controls { display: none !important; }
+      .deck {
+        display: block;
+        width: 1280px;
+        height: auto;
+        overflow: visible;
+      }
+      .slide {
+        display: flex !important;
+        width: 1280px !important;
+        height: 720px !important;
+        transform: none !important;
+        box-shadow: none !important;
+        page-break-after: always;
+        break-after: page;
+      }
+      .slide:last-child {
+        page-break-after: auto;
+        break-after: auto;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="deck" id="deck">
+
+    <!-- ==================== SLIDE 1: COVER ==================== -->
+    <section class="slide slide-cover active">
+      <div class="cover-grid">
+        <div>
+          <div class="cover-tag">REINFORCEMENT LEARNING · COURSE PRESENTATION</div>
+          <h1 class="cover-title">
+            为什么 Double DQN<br/>在 2048 上拿了 <span>0% 胜率</span>？
+          </h1>
+          <p class="cover-sub">
+            从 <strong>Afterstate 归纳偏置</strong> 看 2048 强化学习的方法演进：<br/>
+            2014 n-tuple 基线复现与 Deep RL 扩展的三个反直觉发现
+          </p>
+          <div class="cover-meta">
+            <div><strong>课程汇报</strong> · 本科生强化学习</div>
+            <div><strong>实验范围</strong> · 5 种方法对照（500k 局协议）</div>
+            <div><strong>日期</strong> · 2026 年 12 月</div>
+          </div>
+        </div>
+
+        <div class="cover-panel">
+          <div class="board-2048">
+            <div class="tile t-16384">16384</div>
+            <div class="tile t-2048">2048</div>
+            <div class="tile t-1024">1024</div>
+            <div class="tile t-256">256</div>
+            <div class="tile t-64">64</div>
+            <div class="tile t-16">16</div>
+            <div class="tile t-4">4</div>
+            <div class="tile t-2">2</div>
+            <div class="tile t-4">4</div>
+            <div class="tile t-2">2</div>
+            <div class="tile"></div>
+            <div class="tile"></div>
+            <div class="tile"></div>
+            <div class="tile t-2">2</div>
+            <div class="tile"></div>
+            <div class="tile"></div>
+          </div>
+          <div class="cover-kpi-row">
+            <div class="cover-kpi">
+              <div class="num" style="color:#34d399;">96.3%</div>
+              <div class="lbl">FC-CNN + TD-Afterstate<br/>均分 174.8k · 峰值 99.7%</div>
+            </div>
+            <div class="cover-kpi">
+              <div class="num" style="color:#fb7185;">0.0%</div>
+              <div class="lbl">FC-CNN + Double DQN<br/>同骨干 · 均分 4.3k</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== SLIDE 2: PROBLEM ESSENCE ==================== -->
+    <section class="slide">
+      <div class="slide-header">
+        <div>
+          <div class="slide-kicker">01 · Problem Structure</div>
+          <h2 class="slide-title">为什么 2048 是检验 RL 算法的绝佳试金石？</h2>
+        </div>
+        <span class="badge badge-blue">MDP 核心结构</span>
+      </div>
+
+      <div class="slide-body">
+        <!-- Two-stage transition -->
+        <div class="flow-strip">
+          <div class="flow-node">
+            <div class="small muted">当前状态</div>
+            <div style="font-size:22px; margin:4px 0;">$s_t$</div>
+            <div class="tiny muted">4×4 棋盘局面</div>
+          </div>
+          <div class="flow-arrow">
+            <span>确定性滑动 &amp; 合并</span>
+            <span class="arr">$\xrightarrow{\;a_t\;}$</span>
+            <span style="color:var(--teal);">获得即时奖励 $r_t$</span>
+          </div>
+          <div class="flow-node highlight">
+            <div class="small" style="color:var(--teal); font-weight:700;">Afterstate（核心中间态）</div>
+            <div style="font-size:24px; margin:4px 0;">$z_t = \mathcal{T}_{\text{det}}(s_t, a_t)$</div>
+            <div class="tiny" style="color:var(--teal);">动作已生效 · 新块尚未出现</div>
+          </div>
+          <div class="flow-arrow">
+            <span>环境随机出块</span>
+            <span class="arr">$\xrightarrow{\;P(\cdot \mid z_t)\;}$</span>
+            <span class="muted">空位 90% 出 2 / 10% 出 4</span>
+          </div>
+          <div class="flow-node">
+            <div class="small muted">下一真实状态</div>
+            <div style="font-size:22px; margin:4px 0;">$s_{t+1}$</div>
+            <div class="tiny muted">下步决策起点</div>
+          </div>
+        </div>
+
+        <div class="grid-3">
+          <div class="card card-accent-teal">
+            <h3>1. 可拆解的两阶段转移</h3>
+            <p class="small">智能体完全知道滑动合并的确定性物理，随机性<strong>只发生</strong>在动作之后的出块阶段。是否利用这一结构，直接决定算法成败。</p>
+          </div>
+          <div class="card card-accent-amber">
+            <h3>2. $\gamma = 1$ 与 4 个数量级奖励</h3>
+            <p class="small">遵循 2014 协议：未折扣累计得分，无 reward clipping。单步合并奖励从 $4$ 飙升至 $16384$，价值尺度随训练剧烈漂移。</p>
+          </div>
+          <div class="card card-accent-red">
+            <h3>3. 高分状态的极端脆性</h3>
+            <p class="small">高分依赖“角落大数 + 蛇形单调”布局。后期只需一步随机误滑，就可能瞬间锁死棋盘，使常规 $\varepsilon$-greedy 探索代价极高。</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="slide-footer">
+        <span>2048 RL · Afterstate 归纳偏置与深度强化学习对照</span>
+        <span class="page-num">2 / 9</span>
+      </div>
+    </section>
+
+    <!-- ==================== SLIDE 3: CORE FORMULAS ==================== -->
+    <section class="slide">
+      <div class="slide-header">
+        <div>
+          <div class="slide-kicker">02 · Core Formulations</div>
+          <h2 class="slide-title">三条建模路线：只看最核心的三个公式</h2>
+        </div>
+        <span class="badge badge-amber">1-ply Greedy · $\gamma = 1$</span>
+      </div>
+
+      <div class="slide-body">
+        <div class="grid-3" style="align-items:stretch;">
+          <!-- Route 1 -->
+          <div class="card card-accent-red" style="display:flex; flex-direction:column; justify-content:space-between;">
+            <div>
+              <span class="badge badge-red" style="margin-bottom:10px;">路线 A · 黑盒 Model-Free</span>
+              <h3>Q-Learning / Double DQN</h3>
+              <p class="small muted">直接拟合 $Q_\theta(s,a)$，不拆分确定性与随机性。</p>
+              <div class="math-box red">
+                $$a^* = \arg\max_{a' \in \mathcal{A}(s')} Q_\theta(s', a')$$
+                $$y = r + \gamma\, Q_{\theta^-}(s', a^*)$$
+              </div>
+            </div>
+            <p class="small" style="margin-top:12px;"><strong>代价：</strong>网络必须隐式背下 4 方向滑动规则 + 随机出块期望。</p>
+          </div>
+
+          <!-- Route 2 -->
+          <div class="card card-accent-navy" style="display:flex; flex-direction:column; justify-content:space-between;">
+            <div>
+              <span class="badge badge-blue" style="margin-bottom:10px;">路线 B · 显式 1-step 期望</span>
+              <h3>TD-State（2014）</h3>
+              <p class="small muted">评估真实状态 $V(s)$，决策时显式枚举所有随机出块。</p>
+              <div class="math-box">
+                $$a_t = \arg\max_{a} \Big[ r(s_t,a) + \sum_{s'} P(s'\!\mid\! z_t) V(s') \Big]$$
+              </div>
+            </div>
+            <p class="small" style="margin-top:12px;"><strong>代价：</strong>每步至多评估 $4 \times 15 \times 2 = 120$ 个状态 $s'$。</p>
+          </div>
+
+          <!-- Route 3 -->
+          <div class="card card-accent-teal" style="display:flex; flex-direction:column; justify-content:space-between;">
+            <div>
+              <span class="badge badge-teal" style="margin-bottom:10px;">路线 C · 本文核心</span>
+              <h3>TD-Afterstate</h3>
+              <p class="small muted">直接学习 $V_\theta(z) = \mathbb{E}_{s'\mid z}[V(s')]$，吸收随机性。</p>
+              <div class="math-box teal">
+                $$a_t = \arg\max_{a \in \mathcal{A}(s_t)} \big[\, r(s_t,a) + V_\theta(z(s_t,a)) \,\big]$$
+                $$y_t = r(s_{t+1}, a_{t+1}) + V_\theta(z_{t+1})$$
+                $$\mathcal{L}(\theta) = \tfrac{1}{2}\big(V_\theta(z_t) - \operatorname{sg}(y_t)\big)^2$$
+              </div>
+            </div>
+            <p class="small" style="margin-top:12px;"><strong>优势：</strong>剥离确定性物理，且每步仅需前向评估 <strong>4 个</strong> afterstate。</p>
+          </div>
+        </div>
+
+        <div class="card" style="padding:14px 20px; display:flex; align-items:center; justify-content:space-between; background:#f0f5fb;">
+          <div class="small">
+            <strong>Deep RL 骨干统一（公平对照）：</strong>
+            FC-CNN + Global Embedding（约 <strong>2.93M</strong> 参数，Wang &amp; Matsuzaki 2022），仅输出头不同：$V_\theta(z) \in \mathbb{R}^1$ vs $Q_\theta(s,a) \in \mathbb{R}^4$。
+          </div>
+          <span class="badge badge-blue" style="white-space:nowrap; flex-shrink:0; margin-left:16px;">无搜索 · 无对称增强 · 无调参</span>
+        </div>
+      </div>
+
+      <div class="slide-footer">
+        <span>2048 RL · Afterstate 归纳偏置与深度强化学习对照</span>
+        <span class="page-num">3 / 9</span>
+      </div>
+    </section>
+
+    <!-- ==================== SLIDE 4: OVERALL RESULTS ==================== -->
+    <section class="slide">
+      <div class="slide-header">
+        <div>
+          <div class="slide-kicker">03 · Empirical Overview</div>
+          <h2 class="slide-title">五种方法全景对比：胜率、均分与学习曲线</h2>
+        </div>
+        <span class="badge badge-teal">Final Checkpoint 严格评估</span>
+      </div>
+
+      <div class="slide-body">
+        <div class="grid-46">
+          <!-- Left: Compact Table -->
+          <div class="card" style="display:flex; flex-direction:column; justify-content:space-between;">
+            <div>
+              <h3>最终评估结果（1,000 局 greedy）</h3>
+              <table class="clean-table">
+                <thead>
+                  <tr>
+                    <th>方法</th>
+                    <th class="num-right">胜率 (≥2048)</th>
+                    <th class="num-right">平均总分</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td>Q-Learning <span class="tiny muted">(2014)</span></td>
+                    <td class="num-right">47.57%</td>
+                    <td class="num-right">20,395</td>
+                  </tr>
+                  <tr>
+                    <td>TD-Afterstate <span class="tiny muted">(2014)</span></td>
+                    <td class="num-right">90.33%</td>
+                    <td class="num-right">51,283</td>
+                  </tr>
+                  <tr>
+                    <td>TD-State <span class="tiny muted">(2014)</span></td>
+                    <td class="num-right">94.26%</td>
+                    <td class="num-right">68,709</td>
+                  </tr>
+                  <tr class="row-best">
+                    <td style="color:var(--teal);">FC-CNN + TD-Afterstate</td>
+                    <td class="num-right" style="color:var(--teal);">96.30%</td>
+                    <td class="num-right" style="color:var(--teal);">174,842</td>
+                  </tr>
+                  <tr class="row-fail">
+                    <td style="color:var(--red);">FC-CNN + Double DQN<sup>†</sup></td>
+                    <td class="num-right" style="color:var(--red);">0.00%</td>
+                    <td class="num-right" style="color:var(--red);">4,301</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <div class="tiny muted" style="border-top:1px solid var(--border); padding-top:10px; margin-top:12px;">
+              <strong>统计口径披露：</strong>2014 三种方法为 30-run 均值（500k 局/run）；Deep RL 两种方法为单 run final checkpoint（不挑中途最优）。<sup>†</sup>Double DQN 经授权于 250k 局提前终止（仍未学会 2048）。
+            </div>
+          </div>
+
+          <!-- Right: Two curves stacked -->
+          <div style="display:flex; flex-direction:column; gap:12px; justify-content:space-between;">
+            <div class="fig-card">
+              <img src="assets/winning_rate.png" alt="Winning rate vs training games" />
+              <div class="fig-cap">胜率随训练局数变化（FC-CNN+TD-Afterstate 10k 局即破 90%）</div>
+            </div>
+            <div class="fig-card">
+              <img src="assets/mean_score.png" alt="Mean total score vs training games" />
+              <div class="fig-cap">平均总分随训练局数变化（Deep TD-Afterstate 达 2014 最强基线的 2.5×）</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="slide-footer">
+        <span>2048 RL · Afterstate 归纳偏置与深度强化学习对照</span>
+        <span class="page-num">4 / 9</span>
+      </div>
+    </section>
+
+    <!-- ==================== SLIDE 5: FINDING 1 (DDQN POST-MORTEM) ==================== -->
+    <section class="slide">
+      <div class="slide-header">
+        <div>
+          <div class="slide-kicker">04 · Insight #1 · Post-Mortem</div>
+          <h2 class="slide-title">核心发现 1：为什么 Double DQN 拿了 0% 胜率？</h2>
+        </div>
+        <span class="badge badge-red">负结果的科学价值</span>
+      </div>
+
+      <div class="slide-body">
+        <div class="card card-navy" style="padding:16px 24px; display:flex; align-items:center; justify-content:space-between;">
+          <div style="font-size:18px; font-weight:700;">
+            核心结论：在 2048 中，<span style="color:#fbbf24;">Afterstate 带来的结构归纳偏置</span> 远胜于堆砌通用 Deep RL 稳定化技巧。
+          </div>
+          <div class="small" style="color:#cbd5e1; white-space:nowrap; margin-left:16px;">同一 2.93M 网络：96.3% vs 0.0%</div>
+        </div>
+
+        <div class="grid-3">
+          <div class="card card-accent-teal">
+            <span class="badge badge-teal" style="margin-bottom:8px;">原因 1 · 任务难度差一个量级</span>
+            <h3>物理剥离 vs 黑盒硬背</h3>
+            <ul class="clean small">
+              <li><strong>TD-Afterstate：</strong>直接用已知规则算出 $z_t$，网络只学“棋盘评估”。</li>
+              <li><strong>Double DQN：</strong>必须用 $Q(s,a)$ 同时隐式拟合 4 方向滑动合并 + 16 空位随机期望。</li>
+            </ul>
+          </div>
+
+          <div class="card card-accent-red">
+            <span class="badge badge-red" style="margin-bottom:8px;">原因 2 · 灾难性探索</span>
+            <h3>$\varepsilon=0$ vs $\varepsilon=0.1$</h3>
+            <ul class="clean small">
+              <li><strong>TD-Afterstate：</strong>$\varepsilon=0$ 纯贪婪，靠环境随机出块自然探索。</li>
+              <li><strong>Double DQN：</strong>$\varepsilon=0.1$ 每 10 步乱滑一次，直接毁掉高分单调布局 → <strong>进不去高分 → 更学不会</strong>。</li>
+            </ul>
+          </div>
+
+          <div class="card card-accent-amber">
+            <span class="badge badge-amber" style="margin-bottom:8px;">原因 3 · 非平稳分布滞后</span>
+            <h3>16k FIFO vs 1M Replay</h3>
+            <ul class="clean small">
+              <li>$\gamma=1$ 且无 reward clipping，策略变强时价值尺度剧烈漂移。</li>
+              <li><strong>FIFO 队列</strong>近似 on-policy 迅速跟进；<strong>1M Uniform Replay</strong> 不断回放早期低分垃圾样本，配合硬更新 Target Net 拖垮收敛。</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <div class="slide-footer">
+        <span>2048 RL · Afterstate 归纳偏置与深度强化学习对照</span>
+        <span class="page-num">5 / 9</span>
+      </div>
+    </section>
+
+    <!-- ==================== SLIDE 6: FINDING 2 (REVERSAL) ==================== -->
+    <section class="slide">
+      <div class="slide-header">
+        <div>
+          <div class="slide-kicker">05 · Insight #2 · Computation–Approximation Trade-off</div>
+          <h2 class="slide-title">核心发现 2：n-tuple 里 TD-State 赢，Deep RL 为何反转？</h2>
+        </div>
+        <span class="badge badge-blue">Expectation vs Sample Backup</span>
+      </div>
+
+      <div class="slide-body">
+        <div class="grid-2">
+          <!-- Left: 2014 era -->
+          <div class="card card-accent-navy" style="display:flex; flex-direction:column; justify-content:space-between;">
+            <div>
+              <span class="badge badge-blue" style="margin-bottom:10px;">2014 n-tuple 查表时代</span>
+              <h3>TD-State 反而赢了 TD-Afterstate</h3>
+              <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px; margin:14px 0;">
+                <div style="background:#f1f5f9; border-radius:10px; padding:12px; text-align:center;">
+                  <div class="tiny muted">TD-State (30-run)</div>
+                  <div class="big-num" style="color:var(--navy); font-size:30px; margin-top:4px;">94.3%</div>
+                  <div class="small muted">均分 68.7k · 1938 s</div>
+                </div>
+                <div style="background:#f8fafc; border-radius:10px; padding:12px; text-align:center;">
+                  <div class="tiny muted">TD-Afterstate (30-run)</div>
+                  <div class="big-num" style="color:var(--muted); font-size:30px; margin-top:4px;">90.3%</div>
+                  <div class="small muted">均分 51.3k · 740 s</div>
+                </div>
+              </div>
+              <p class="small"><strong>为什么？</strong>TD-State 决策时对所有随机出块做<strong>精确 1-step Expectimax 枚举</strong>，方差更低；n-tuple 查表是 $O(1)$，多算 2.6× 时间完全划算。</p>
+            </div>
+          </div>
+
+          <!-- Right: Deep RL era -->
+          <div class="card card-accent-teal" style="display:flex; flex-direction:column; justify-content:space-between;">
+            <div>
+              <span class="badge badge-teal" style="margin-bottom:10px;">2022 Deep CNN 时代（2.93M 参数）</span>
+              <h3>Afterstate 成为唯一可扩展的范式</h3>
+              <div class="math-box teal" style="margin:14px 0;">
+                $$V_\theta(z_t) \;\approx\; \mathbb{E}_{s' \sim P(\cdot \mid z_t)}\big[\, V(s') \,\big]$$
+              </div>
+              <ul class="clean small">
+                <li><strong>单步推理前向次数：</strong>TD-State 需跑最多 <strong>120 次</strong> CNN 前向传播；TD-Afterstate 仅需 <strong>4 次</strong>（快 10–30 倍）。</li>
+                <li><strong>核心权衡：</strong>深度网络推理昂贵，必须把“环境随机期望”压缩进价值函数 $V_\theta(z)$ 本身，才能支撑 500k 局自博弈训练。</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="slide-footer">
+        <span>2048 RL · Afterstate 归纳偏置与深度强化学习对照</span>
+        <span class="page-num">6 / 9</span>
+      </div>
+    </section>
+
+    <!-- ==================== SLIDE 7: FINDING 3 (DEGRADATION) ==================== -->
+    <section class="slide">
+      <div class="slide-header">
+        <div>
+          <div class="slide-kicker">06 · Insight #3 · Training Dynamics</div>
+          <h2 class="slide-title">核心发现 3：300k 峰值 99.7% → 500k 回落 96.3%？</h2>
+        </div>
+        <span class="badge badge-amber">诚实报告 Final · 拒绝 Cherry-Pick</span>
+      </div>
+
+      <div class="slide-body">
+        <div class="grid-12">
+          <!-- Left: Numbers & honesty -->
+          <div class="card" style="display:flex; flex-direction:column; justify-content:space-between;">
+            <div>
+              <h3>FC-CNN + TD-Afterstate 后期性能退化</h3>
+              <div style="display:grid; grid-template-columns:1fr 1fr; gap:14px; margin:16px 0;">
+                <div style="background:#ecfdf5; border:1.5px solid #99f6e4; border-radius:12px; padding:16px;">
+                  <div class="tiny" style="color:var(--teal); font-weight:700;">Post-hoc Best（300k 局 · 仅参考）</div>
+                  <div class="big-num" style="color:var(--teal); margin:6px 0;">99.70%</div>
+                  <div class="small">均分 <strong>221,992</strong> · 最高 16384</div>
+                </div>
+                <div style="background:#fffbeb; border:1.5px solid #fde68a; border-radius:12px; padding:16px;">
+                  <div class="tiny" style="color:#b45309; font-weight:700;">Formal Final（500k 局 · 正式结果）</div>
+                  <div class="big-num" style="color:#b45309; margin:6px 0;">96.30%</div>
+                  <div class="small">均分 <strong>174,842</strong> · 差值 −47.1k</div>
+                </div>
+              </div>
+              <p class="small muted">
+                <strong>实验纪律：</strong>本报告主表坚持采用 500k <code>final.pt</code>，绝不事后按评估分挑 checkpoint；同时严格区分 2014 的 <em>30-run CI</em> 与新方法的 <em>evaluation-game-level CI</em>。
+              </p>
+            </div>
+          </div>
+
+          <!-- Right: Two causes -->
+          <div style="display:flex; flex-direction:column; gap:16px; justify-content:center;">
+            <div class="card card-accent-amber">
+              <h3>机制 1：价值尺度漂移 + 固定学习率</h3>
+              <p class="small">$\gamma=1$ 且 MSE 目标未缩放。随分数从 2 万涨到 22 万，TD 误差与梯度幅值成倍放大；无 Target Net + 固定 <code>lr=0.001</code> 导致后期步长过大、参数震荡。</p>
+            </div>
+            <div class="card card-accent-red">
+              <h3>机制 2：FIFO 队列导致“早中期遗忘”</h3>
+              <p class="small">后期单局步数极长，16k 容量的 FIFO 几乎被 4096/8192 高分残局占满。早中期状态占比骤降，网络为拟合超大回归目标，略微牺牲了前期稳健性。</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="slide-footer">
+        <span>2048 RL · Afterstate 归纳偏置与深度强化学习对照</span>
+        <span class="page-num">7 / 9</span>
+      </div>
+    </section>
+
+    <!-- ==================== SLIDE 8: EXTENDING AFTERSTATE ==================== -->
+    <section class="slide">
+      <div class="slide-header">
+        <div>
+          <div class="slide-kicker">07 · Reflection &amp; Frontier</div>
+          <h2 class="slide-title">扩展 Afterstate 的反思：从 2014 到 Stochastic MuZero</h2>
+        </div>
+        <span class="badge badge-teal">方法论演进与轻量改进</span>
+      </div>
+
+      <div class="slide-body">
+        <!-- 10-year evolution -->
+        <div class="timeline">
+          <div class="card card-accent-navy" style="padding:16px 18px;">
+            <span class="badge badge-blue">2014 · CIG</span>
+            <h3 style="margin-top:8px; font-size:17px;">Handcrafted Afterstate</h3>
+            <p class="small muted">显式拆分确定性滑动 + n-tuple 查表；依赖已知规则。</p>
+          </div>
+          <div class="t-arrow">→</div>
+          <div class="card card-accent-teal" style="padding:16px 18px;">
+            <span class="badge badge-teal">本项目 · Deep RL</span>
+            <h3 style="margin-top:8px; font-size:17px;">FC-CNN + Afterstate</h3>
+            <p class="small muted">保留显式 Afterstate 偏置，用 2.9M CNN 突破表征上限。</p>
+          </div>
+          <div class="t-arrow">→</div>
+          <div class="card card-accent-amber" style="padding:16px 18px;">
+            <span class="badge badge-amber">2022 · ICLR (DeepMind)</span>
+            <h3 style="margin-top:8px; font-size:17px;">Stochastic MuZero</h3>
+            <p class="small muted">推广到未知环境：用 <strong>Learned Afterstate + Chance Code</strong> 通用建模随机性。</p>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="card">
+            <h3>为什么直接扩展 Afterstate 容易失败？</h3>
+            <ul class="clean small">
+              <li><strong>硬套 Off-policy Replay：</strong>$\gamma=1$ 分布漂移下易滞后发散。</li>
+              <li><strong>多步 $n$-step Afterstate：</strong>中间穿插多次随机出块，目标方差爆炸。</li>
+              <li><strong>联合学习潜在 Afterstate：</strong>小算力下表征与动力学极易坍塌。</li>
+            </ul>
+          </div>
+
+          <div class="card" style="background:#f2fbfa; border-color:#99f6e4;">
+            <h3 style="color:var(--teal);">两个“小而美”的可行改进方向</h3>
+            <ul class="clean small">
+              <li><strong>价值尺度压缩（治后期退化）：</strong>引入 R2D2 / DreamerV3 的 Symsqrt 变换 $h(x)=\operatorname{sign}(x)(\sqrt{|x|+1}-1)$ + lr 衰减。</li>
+              <li><strong>零重训 $D_4$ 对称性集成：</strong>推理时对 8 种旋转/翻转取均值：<br/><span style="white-space:nowrap;">$\bar{V}(z)=\frac{1}{8}\sum_{g\in D_4} V_\theta(g(z))$</span>，消除未增强模型的方向偏差。</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <div class="slide-footer">
+        <span>2048 RL · Afterstate 归纳偏置与深度强化学习对照</span>
+        <span class="page-num">8 / 9</span>
+      </div>
+    </section>
+
+    <!-- ==================== SLIDE 9: TAKEAWAYS & Q&A ==================== -->
+    <section class="slide">
+      <div class="slide-header">
+        <div>
+          <div class="slide-kicker">08 · Summary</div>
+          <h2 class="slide-title">三条带回家的 RL 启示</h2>
+        </div>
+        <span class="badge badge-amber">Take-Home Messages</span>
+      </div>
+
+      <div class="slide-body" style="gap:16px;">
+        <div class="takeaway-item">
+          <div class="takeaway-num">1</div>
+          <div>
+            <h3 style="margin-bottom:4px;">归纳偏置 &gt; 盲目堆砌通用 Trick</h3>
+            <p class="small muted">同骨干下 <strong>TD-Afterstate (96.3%)</strong> 完胜 <strong>Double DQN (0.0%)</strong>：利用环境确定性物理比复杂的 Replay + Target Net + $\varepsilon$-greedy 更致命。</p>
+          </div>
+        </div>
+
+        <div class="takeaway-item">
+          <div class="takeaway-num">2</div>
+          <div>
+            <h3 style="margin-bottom:4px;">最优算法随函数逼近器的计算成本而转移</h3>
+            <p class="small muted">查表时代精确枚举的 <strong>TD-State</strong> 更强；深度网络时代，把期望吸收进 $V_\theta(z)$ 的 <strong>Afterstate</strong> 才具备可扩展性。</p>
+          </div>
+        </div>
+
+        <div class="takeaway-item">
+          <div class="takeaway-num">3</div>
+          <div>
+            <h3 style="margin-bottom:4px;">负结果与后期退化同样是宝贵的科学信号</h3>
+            <p class="small muted">诚实报告 0% 胜率与 300k→500k 退化，让我们精准定位了<strong>脆性探索、价值尺度漂移与 FIFO 遗忘</strong>三个核心瓶颈。</p>
+          </div>
+        </div>
+
+        <div style="text-align:center; margin-top:10px; font-size:22px; font-weight:800; color:var(--navy); letter-spacing:0.04em;">
+          Thank You · 欢迎老师与同学提问与交流
+        </div>
+      </div>
+
+      <div class="slide-footer">
+        <span>2048 RL · Afterstate 归纳偏置与深度强化学习对照</span>
+        <span class="page-num">9 / 9</span>
+      </div>
+    </section>
+
+  </div>
+
+  <!-- Screen-only navigation bar -->
+  <div class="controls" aria-label="Slide controls">
+    <button id="prevBtn" title="上一页 (←)">← 上一页</button>
+    <span class="counter" id="counter">1 / 9</span>
+    <button id="nextBtn" title="下一页 (→)">下一页 →</button>
+    <button id="overviewBtn" title="总览模式 (O)">总览</button>
+  </div>
+
+  <script>
+    // Render LaTeX with KaTeX
+    document.addEventListener("DOMContentLoaded", function () {
+      if (window.renderMathInElement) {
+        renderMathInElement(document.body, {
+          delimiters: [
+            { left: "$$", right: "$$", display: true },
+            { left: "$", right: "$", display: false }
+          ],
+          throwOnError: false
+        });
+      }
+
+      const slides = Array.from(document.querySelectorAll(".slide"));
+      const counter = document.getElementById("counter");
+      let current = 0;
+
+      function scaleSlide() {
+        if (document.body.classList.contains("overview")) return;
+        const scale = Math.min(window.innerWidth / 1280, window.innerHeight / 720) * 0.96;
+        slides.forEach((s) => {
+          s.style.transform = `scale(${scale})`;
+        });
+      }
+
+      function show(idx) {
+        current = Math.max(0, Math.min(slides.length - 1, idx));
+        slides.forEach((s, i) => s.classList.toggle("active", i === current));
+        counter.textContent = `${current + 1} / ${slides.length}`;
+        scaleSlide();
+      }
+
+      document.getElementById("prevBtn").addEventListener("click", () => show(current - 1));
+      document.getElementById("nextBtn").addEventListener("click", () => show(current + 1));
+      document.getElementById("overviewBtn").addEventListener("click", () => {
+        document.body.classList.toggle("overview");
+        if (!document.body.classList.contains("overview")) scaleSlide();
+      });
+
+      slides.forEach((s, i) => {
+        s.addEventListener("click", () => {
+          if (document.body.classList.contains("overview")) {
+            document.body.classList.remove("overview");
+            show(i);
+          }
+        });
+      });
+
+      document.addEventListener("keydown", (e) => {
+        if (e.key === "ArrowRight" || e.key === " " || e.key === "PageDown") {
+          e.preventDefault();
+          show(current + 1);
+        } else if (e.key === "ArrowLeft" || e.key === "PageUp") {
+          e.preventDefault();
+          show(current - 1);
+        } else if (e.key === "o" || e.key === "O") {
+          document.body.classList.toggle("overview");
+          if (!document.body.classList.contains("overview")) scaleSlide();
+        }
+      });
+
+      window.addEventListener("resize", scaleSlide);
+      show(0);
+    });
+  </script>
+</body>
+</html>

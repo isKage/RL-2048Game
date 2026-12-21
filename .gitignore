@@ -101,3 +101,6 @@ outputs/reports/full/*
 !outputs/reports/full/figures/
 outputs/reports/full/figures/*
 !outputs/reports/full/figures/*.pdf
+
+# agent-space
+agent-space/
