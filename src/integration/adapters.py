@@ -1,12 +1,14 @@
-"""Thin GAME ``PolicyProvider`` adapter over the five-model registry.
+"""Thin GAME ``PolicyProvider`` adapter over the seven-model registry.
 
 ``UnifiedModelProvider`` is the single policy provider injected into the GAME
-web UI by ``main/play.py``.  It exposes exactly the five models recorded in
-:mod:`src.integration.model_registry` -- grouped as ``Reproduce (2014)`` and
-``Deep RL`` -- and routes each model to its own branch provider:
+web UI by ``main/play.py``.  It exposes exactly the seven models recorded in
+:mod:`src.integration.model_registry` -- grouped as ``Reproduce (2014)``,
+``Deep RL`` and ``Post-Decision TD (500k)`` -- and routes each model to its own
+branch provider:
 
 * ``reproduce`` models -> :class:`src.reproduce.serving.policy_provider.RLModelProvider`
 * ``deep_rl`` models   -> :class:`src.deep_rl.ui_adapter.DeepRLModelProvider`
+* ``post_decision`` models -> :class:`src.post_decision.serving.PostDecisionModelProvider`
 
 This module only coordinates model discovery, selection and inference as the
 GAME server's duck-typed ``PolicyProvider``: ``list_models()``,
@@ -43,7 +45,7 @@ def _optional_int(value: Any) -> int | None:
 
 
 class UnifiedModelProvider:
-    """GAME ``PolicyProvider`` exposing the five registered trained models.
+    """GAME ``PolicyProvider`` exposing the seven registered trained models.
 
     The registry decides the model list and order.  Branch providers only load
     checkpoints and choose actions, through their public read-only APIs.
@@ -56,8 +58,10 @@ class UnifiedModelProvider:
         device: str = "cpu",
         reproduce_checkpoint_dir: str | Path | None = None,
         deep_rl_checkpoint_root: str | Path | None = None,
+        post_decision_checkpoint_dir: str | Path | None = None,
         reproduce_provider: Any = None,
         deep_rl_provider: Any = None,
+        post_decision_provider: Any = None,
     ) -> None:
         self.project_root = Path(project_root) if project_root is not None else None
         self.device = str(device)
@@ -66,15 +70,23 @@ class UnifiedModelProvider:
             self._providers["reproduce"] = reproduce_provider
         if deep_rl_provider is not None:
             self._providers["deep_rl"] = deep_rl_provider
-        if reproduce_provider is None or deep_rl_provider is None:
+        if post_decision_provider is not None:
+            self._providers["post_decision"] = post_decision_provider
+        if (
+            reproduce_provider is None
+            or deep_rl_provider is None
+            or post_decision_provider is None
+        ):
             made = create_branch_providers(
                 project_root,
                 device=device,
                 reproduce_checkpoint_dir=reproduce_checkpoint_dir,
                 deep_rl_checkpoint_root=deep_rl_checkpoint_root,
+                post_decision_checkpoint_dir=post_decision_checkpoint_dir,
             )
             self._providers.setdefault("reproduce", made["reproduce"])
             self._providers.setdefault("deep_rl", made["deep_rl"])
+            self._providers.setdefault("post_decision", made["post_decision"])
         self._lock = threading.RLock()
         self._selected_id: str | None = None
         self._selected_model: dict[str, Any] | None = None
@@ -86,7 +98,7 @@ class UnifiedModelProvider:
         """Call each branch provider's ``list_models()`` once per list_models() call."""
         by_branch: dict[str, dict[str, dict[str, Any]]] = {}
         errors: dict[str, str] = {}
-        for branch in ("reproduce", "deep_rl"):
+        for branch in ("reproduce", "deep_rl", "post_decision"):
             provider = self._providers[branch]
             try:
                 entries = provider.list_models() or []
@@ -104,11 +116,19 @@ class UnifiedModelProvider:
                 base = getattr(self._providers["reproduce"], "checkpoint_dir", None)
                 if base is not None:
                     return Path(base) / Path(spec.checkpoint).name
-            else:
+            elif spec.adapter == "deep_rl":
                 base = getattr(self._providers["deep_rl"], "checkpoint_root", None)
                 if base is not None:
                     return Path(base) / Path(spec.checkpoint).relative_to("outputs/checkpoints/deep-rl")
-        except (TypeError, ValueError, OSError):
+            elif spec.adapter == "post_decision":
+                provider = self._providers.get("post_decision")
+                paths = getattr(provider, "checkpoint_paths", None)
+                if isinstance(paths, Mapping):
+                    method = spec.id[len("post_decision_"):]
+                    path = paths.get(method)
+                    if path is not None:
+                        return Path(path)
+        except (TypeError, ValueError, OSError, KeyError):
             pass
         return fallback
 
@@ -168,6 +188,7 @@ class UnifiedModelProvider:
             descriptor.update({"available": False, "error": reason})
             return descriptor
         descriptor = dict(raw)
+        available = bool(raw.get("available", True))
         descriptor.update(
             {
                 "id": spec.id,
@@ -178,16 +199,19 @@ class UnifiedModelProvider:
                 "algorithm_label": spec.algorithm_label,
                 "adapter": spec.adapter,
                 "registry_checkpoint": spec.checkpoint,
-                "available": True,
+                "available": available,
             }
         )
         descriptor.setdefault("path", str(path))
         descriptor.setdefault("checkpoint", str(path))
-        descriptor.pop("error", None)
+        if available:
+            descriptor.pop("error", None)
+        else:
+            descriptor.setdefault("error", "model is unavailable")
         return descriptor
 
     def list_models(self) -> list[dict[str, Any]]:
-        """Return the five registered model descriptors in registry/group order.
+        """Return the seven registered model descriptors in registry/group order.
 
         Models whose checkpoint is missing or rejected by the branch loader are
         still listed, with ``available: false`` and a human-readable ``error``
@@ -199,7 +223,7 @@ class UnifiedModelProvider:
                 self._descriptor_for(spec, branch_models, branch_errors) for spec in MODEL_SPECS
             ]
             skipped: list[dict[str, str]] = []
-            for branch in ("reproduce", "deep_rl"):
+            for branch in ("reproduce", "deep_rl", "post_decision"):
                 provider = self._providers[branch]
                 for item in getattr(provider, "skipped", None) or []:
                     if isinstance(item, Mapping):

@@ -14,6 +14,7 @@ SRC = ROOT / "src"
 INTEGRATION_ALLOWED_BRANCH_IMPORTS = {
     "src.reproduce.serving.policy_provider",
     "src.deep_rl.ui_adapter",
+    "src.post_decision.serving",
 }
 
 
@@ -75,14 +76,18 @@ class DependencyBoundaryTests(unittest.TestCase):
             self.assertFalse(_imports_from(modules, "src.integration"), p)
 
     def test_branches_do_not_import_the_integration_layer(self):
-        for package in ("reproduce", "deep_rl", "common"):
+        for package in ("reproduce", "deep_rl", "common", "post_decision"):
             for p in _python_files(package):
                 self.assertFalse(_imports_from(_imported_modules(p), "src.integration"), p)
 
     def test_integration_only_uses_public_branch_loading_interfaces(self):
         for p in _python_files("integration"):
             modules = _imported_modules(p)
-            for module in sorted(_imports_from(modules, "src.reproduce") | _imports_from(modules, "src.deep_rl")):
+            for module in sorted(
+                _imports_from(modules, "src.reproduce")
+                | _imports_from(modules, "src.deep_rl")
+                | _imports_from(modules, "src.post_decision")
+            ):
                 allowed = any(
                     module == ok or module.startswith(ok + ".")
                     for ok in INTEGRATION_ALLOWED_BRANCH_IMPORTS
@@ -98,6 +103,8 @@ class DependencyBoundaryTests(unittest.TestCase):
                     "src.deep_rl.trainers",
                     "src.deep_rl.models",
                     "src.deep_rl.agents",
+                    "src.post_decision.trainer",
+                    "src.post_decision.kernels",
                 ):
                     self.assertFalse(
                         module == banned or module.startswith(banned + "."),
@@ -121,6 +128,12 @@ class DependencyBoundaryTests(unittest.TestCase):
             for banned in ("torch", "src.integration"):
                 self.assertFalse(_imports_from(modules, banned), f"{p}: {banned}")
 
+    def test_post_decision_branch_does_not_import_the_other_branches(self):
+        for p in _python_files("post_decision"):
+            modules = _imported_modules(p)
+            for prefix in ("src.reproduce", "src.deep_rl", "src.integration"):
+                self.assertFalse(_imports_from(modules, prefix), f"{p}: unexpected import {prefix}")
+
     def test_no_old_flat_src_import_paths_remain_in_python_sources(self):
         pattern = re.compile(r"\bsrc\.(?:agents|models|envs|training|utils|serving)\b")
         offenders = []
@@ -134,7 +147,7 @@ class DependencyBoundaryTests(unittest.TestCase):
         self.assertEqual(offenders, [])
 
     def test_no_old_reproduce_output_paths_remain_in_active_python_sources(self):
-        pattern = re.compile(r"outputs[/\\](?:checkpoints|logs|figures)[/\\](?!reproduce\b|deep-rl\b|ui\b)")
+        pattern = re.compile(r"outputs[/\\](?:checkpoints|logs|figures)[/\\](?!reproduce\b|deep-rl\b|ui\b|post_decision)")
         offenders = []
         for base in ("src", "main"):
             for p in (ROOT / base).rglob("*.py"):

@@ -1,0 +1,414 @@
+\documentclass[UTF8,a4paper,11pt]{ctexart}
+\usepackage[margin=2.15cm]{geometry}
+\usepackage{amsmath,amssymb,bm}
+\usepackage{booktabs,array,float}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage{graphicx}
+\usepackage{caption}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\usepackage[hidelinks]{hyperref}
+\emergencystretch=2em
+
+\floatname{algorithm}{算法}
+\algrenewcommand\algorithmicrequire{\textbf{输入：}}
+\algrenewcommand\algorithmicensure{\textbf{输出：}}
+\algrenewcommand{\algorithmiccomment}[1]{\hfill\textcolor{gray!70!black}{$\triangleright$ #1}}
+\captionsetup{font=small,labelsep=quad,skip=4pt}
+\setlength{\parskip}{2.2pt}
+\linespread{1.06}
+
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\argmax}{\operatorname*{arg\,max}}
+
+\title{\vspace{-2.2em}\textbf{2048 后决策 TD 初步实验报告}\\[4pt]
+\large TD-Afterstate 与 Coupled Dual-TD：四类 RL 算法的统一数学模型、伪代码与 30 次独立运行（500,000 局）结果}
+\author{RL-2048Game 项目组}
+\date{2026 年 12 月}
+
+\begin{document}
+\maketitle
+\vspace{-1.6em}
+
+\begin{abstract}
+本报告给出 2048 上 \textbf{TD-Afterstate}（Post-Decision State TD）与 \textbf{Coupled Dual-TD}（新方法）
+的 30 次独立运行实验（每次 500,000 局）。第 2--3 节在同一符号体系下给出 Q-Learning、TD-State、
+TD-Afterstate 与 Coupled Dual-TD 四类 RL 算法的动作评估公式、Bellman 方程、TD 更新式与伪代码
+（并指出 TD-State 在外生分布 $P$ 未知时为何无法决策）；第 4 节按 2014 复现的 30-run 设计给出
+两种 n-tuple 方法的学习曲线（每 25,000 局一次 200 局评估）与最终对比（1,000 局）。
+在统一协议 $\alpha=0.0025$、$\varepsilon=0$ 下：TD-Afterstate 胜率 $0.9033\pm0.0077$、
+平均总分 $51,282.7\pm633.1$；Coupled Dual-TD 胜率 $0.8811\pm0.0050$、平均总分
+$46,701.4\pm879.1$（30 次独立运行均值 $\pm$ 95\% 置信区间半宽）。Coupled Dual-TD 已很接近
+（差 2.2 个百分点），但同预算下 TD-Afterstate 仍保持领先。原始纯算法始终完整保留并参与比较。
+\end{abstract}
+
+% =====================================================================
+\section{实验设置（游戏与棋盘建模从略）}\label{sec:setup}
+% =====================================================================
+
+\paragraph{2048 与 n-tuple 查表（一笔带过）}
+棋盘为 $4\times4$，每格存方块指数（0 表示空，$k$ 表示 $2^k$，取值 $0..14$）；一次滑动合并的即时
+奖励为所有被合并方块的值之和；无合法动作即终局，达到 $2048$ 记为 win，折扣 $\gamma=1$。
+函数逼近采用 2014 年的 \textbf{17 个 4-tuple 查表网络}：4 行 + 4 列 + 9 个 $2\times2$ 方块；每个
+tuple 有 $15^4=50{,}625$ 个表项，一张表共 $17\times50{,}625=860{,}625$ 个权重；一个棋盘的估值
+等于 17 个 tuple 查表值之和。两方法的环境、拓扑、超参数与随机种子对齐
+\texttt{configs/reproduce/td\_afterstate.yaml}，不使用任何深度强化学习 / 神经网络训练。
+
+\paragraph{两种方法与统一协议}
+实验只包含两种方法：\textbf{TD-Afterstate}（基线，单张 $U$ 表；算法 3）与
+\textbf{Coupled Dual-TD}（新方法，$V$ 表 + $U$ 表；算法 4）。统一协议见表~\ref{tab:protocol}：
+每方法 \textbf{30 次独立运行}，每次 500,000 局（run $r$ 的训练种子为 $20240614+r$，$r=0,\dots,29$）、
+$\alpha=\alpha_V=\alpha_U=0.0025$、$\varepsilon=0$。
+同一 run 上两方法共享训练种子与评估集（同 1,000 局最终评估、同 200 局曲线评估），因此最终对比
+是同一评估集上的配对比较；所有超参、种子与网络设置均读自
+\texttt{configs/post\_decision/} 下的 \texttt{td\_afterstate.yaml} 与 \texttt{td\_coupled\_dual.yaml}，
+训练 / 评估流程与 2014 复现的 30-run 设计一致。
+
+\begin{table}[H]
+\centering
+\caption{30 次独立运行 × 500,000 局的统一协议（两方法仅价值表结构 / 更新式不同）。}
+\label{tab:protocol}
+\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{2.9cm}>{\raggedright\arraybackslash}p{12.6cm}@{}}
+\toprule
+项目 & 设置 \\
+\midrule
+训练局数 & 500,000 局 / 次 × 30 次独立运行（\texttt{runs=30}；每 run 从零初始化） \\
+学习率 / 探索 & $\alpha=\alpha_V=\alpha_U=0.0025$；$\varepsilon=0$（纯贪婪） \\
+训练种子 & run $r$：$20240614+r$（$r=0,\dots,29$；两方法同 run 同种子） \\
+曲线评估 & 每 25,000 局一次（20 个点），每次 200 局；run $r$ 第 $j$ 点 seed $=20240614+r+1000004+j$ \\
+最终评估 & 1,000 局；run $r$ seed $=20240614+r+1000003$ \\
+网络 / 终局 & 17 个 4-tuple，每表 860,625 权重；win\_tile=2048；无合法动作即终局；$\gamma=1$，$r_{\mathrm{sto}}=0$ \\
+实现 & 单线程 Numba CPU（同一份 kernel 语义） \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{统计口径（重要）}
+表中 $\pm$ 为 \textbf{30 次独立运行}均值的 95\% 置信区间半宽
+$t_{0.975,29}\,s/\sqrt{30}$（$t_{0.975,29}=2.0452$，$s$ 为 30 次运行的样本标准差），
+反映跨训练重复（不同训练种子）的波动；学习曲线上的每一点同理。每次最终评估为 1,000 局
+greedy 对局（曲线点为 200 局），同一 run 内两方法使用同一组评估局。
+2014 复现使用同款 30-run 口径：TD-Afterstate 胜率 $0.9033\pm0.0077$、平均总分
+$51,282.7\pm633.1$（30 runs $\times$ 500k 局），可与本报告直接对照。
+
+% =====================================================================
+\section{统一符号与四类算法的数学模型}\label{sec:math}
+% =====================================================================
+
+\paragraph{统一符号。}
+$\mathcal S$ 为决策前状态（随机出块后棋盘），$\mathcal S'$ 为后决策状态（afterstate，
+滑动合并后、随机出块前棋盘），$\mathcal A(s)$ 为状态 $s$ 的合法动作集。已知的确定性规则
+$f:\mathcal S\times\mathcal A\to\mathcal S'$ 与即时奖励 $r(s,a)$ 给出
+$s'=f(s,a)$；外生随机阶段由\textbf{未知}条件分布 $P(s''\mid s')$ 给出
+$s''\sim P(\cdot\mid s')$（本题外生奖励 $r_{\mathrm{sto}}\equiv0$，$\gamma=1$）。
+三类价值定义为
+$V(s)$（决策前状态价值）、$U(s')$（后决策状态价值）、$Q(s,a)$（动作价值），
+终局约定 $V(\text{终局})=U(\text{终局})=0$。n-tuple 近似记为
+$\hat V(s)=\sum_{t=1}^{17}w^V_t[a_t(s)]$、$\hat U(s')=\sum_{t=1}^{17}w^U_t[a_t(s')]$，
+其中 $a_t(\cdot)$ 为第 $t$ 个 tuple 的 15-进制地址（下文中 $\hat V,\hat U$ 简写为 $V,U$）。
+
+\subsection{Q-Learning：四个动作价值表}
+
+$Q$-Learning 对每个动作 $a\in\{0,1,2,3\}$ 维护一张独立的 17-tuple 表，$Q(s,a):=V_a(s)$
+（2014 复现的“四个动作网络”实现）。最优动作价值满足
+\begin{equation}
+Q^*(s,a)=r(s,a)+\gamma\,\E_{s''\sim P(\cdot\mid f(s,a))}\Big[\max_{a'\in\mathcal A(s'')}Q^*(s'',a')\Big].
+\label{eq:q-bellman}
+\end{equation}
+动作评估与贪婪决策为
+\begin{equation}
+\mathrm{EVALUATE}_{Q}(s,a)=V_a(s),\qquad
+a=\argmax_{\tilde a\in\mathcal A(s)}V_{\tilde a}(s).
+\label{eq:q-eval}
+\end{equation}
+执行 $a$、观测到 $s''$ 后做半梯度 TD 更新（只更新被选动作的那张表）：
+\begin{equation}
+y=r(s,a)+\gamma\max_{a'\in\mathcal A(s'')}V_{a'}(s'')\quad(\text{若 }s''\text{ 终局则 }y=r(s,a)),\qquad
+V_a(s)\leftarrow V_a(s)+\alpha\big[y-V_a(s)\big].
+\label{eq:q-update}
+\end{equation}
+n-tuple 表的“梯度”是把同一 $\delta=\alpha(y-V_a(s))$ 加到 $V_a(s)$ 的 17 个被寻址 tuple 表项上。
+
+\subsection{TD-State：单一状态价值表，以及外生分布未知时的死结}
+
+TD-State 只学一张状态价值表 $V(s)$（输入是随机出块后的真实状态 $s$）。Bellman 最优方程为
+\begin{equation}
+V^*(s)=\max_{a\in\mathcal A(s)}\Big\{r(s,a)+\gamma\,\E_{s''\sim P(\cdot\mid f(s,a))}\big[V^*(s'')\big]\Big\}.
+\label{eq:state-bellman}
+\end{equation}
+它的动作评估需要在决策时计算未知分布下的期望：
+\begin{equation}
+\mathrm{EVALUATE}_{\mathrm{state}}(s,a)=r(s,a)+\gamma\sum_{s''}P(s''\mid f(s,a))\,V(s'').
+\label{eq:state-eval}
+\end{equation}
+\textbf{死结：}$\max$ 在外、$\E_P$ 在内。外生分布 $P$ 未知（不知道新块落在哪个空格，也不知道
+$2/4$ 的生成概率）时，式~\eqref{eq:state-eval} 的求和项\emph{无法计算}——即使 $V$ 完全准确，
+$\argmax_a$ 也无从谈起，\textbf{连第一步动作都选不出来}。2014 论文的 TD-State 依赖枚举全部出块
+后继的已知 0.9/0.1 分布；这恰好违反了本报告的“$P$ 未知”前提。
+若已经观测到一条真实转移，可做
+\begin{equation}
+V(s)\leftarrow V(s)+\alpha\big[r(s,a)+\gamma V(s'')-V(s)\big],
+\label{eq:state-update}
+\end{equation}
+但该更新式并不能消除决策时的 $P$ 依赖。
+
+\subsection{Post-Decision State TD（TD-Afterstate，算法 1）}
+
+把未知期望整体吸收进后决策价值
+$U^*(s')\triangleq\E_{s''\sim P(\cdot\mid s')}\big[r_{\mathrm{sto}}(s',s'')+\gamma V^*(s'')\big]$，
+并利用 $V^*(s)=\max_a[r(s,a)+U^*(f(s,a))]$ 消去 $V^*$，即得\textbf{后决策 Bellman 方程}：
+\begin{equation}
+U^*(s')=\E_{s''\sim P(\cdot\mid s')}\Big[r_{\mathrm{sto}}+\gamma\max_{a'\in\mathcal A(s'')}
+\big\{r(s'',a')+U^*(f(s'',a'))\big\}\Big].
+\label{eq:after-bellman}
+\end{equation}
+把 $\max$ 放在期望里面后，决策只需要已知的 $f,r$ 与 $U$ 表：
+\begin{equation}
+Q_{\mathrm{cand}}(s,a)=r(s,a)+U(f(s,a)),\qquad
+a=\argmax_{\tilde a\in\mathcal A(s)}Q_{\mathrm{cand}}(s,\tilde a).
+\label{eq:after-eval}
+\end{equation}
+单样本 TD 更新（对随机样本 $s''\sim P(\cdot\mid s')$）：
+\begin{equation}
+y=\begin{cases}0,&s''\text{ 终局},\\[2pt]
+\max_{a'\in\mathcal A(s'')}\big[r(s'',a')+U(f(s'',a'))\big],&s''\text{ 非终局},\end{cases}
+\qquad U(s')\leftarrow U(s')+\alpha\big[y-U(s')\big].
+\label{eq:after-update}
+\end{equation}
+在 2048 上取 $\gamma=1,r_{\mathrm{sto}}=0$，式~\eqref{eq:after-update} 与 2014 论文的
+TD-Afterstate 逐字等价。每步需要：决策 4 次 $U$ 查表（4 个合法动作）+ 目标 4 次 $U$ 查表
+（在 $s''$ 处对 4 个动作做 $\max$，纯在线单步更新时可与下一步决策复用而缓存）。
+
+\subsection{Coupled Dual-TD（算法 2，新方法）}
+
+不消去 $V$，而是同时维护两套同构独立的 17-tuple 表 $V(s)$ 与 $U(s')$，直接对两阶段耦合方程做
+随机近似：
+\begin{align}
+\text{(I)}\quad & V^*(s)=\max_{a\in\mathcal A(s)}\big[r(s,a)+U^*(f(s,a))\big],\label{eq:dual-v}\\
+\text{(II)}\quad & U^*(s')=\E_{s''\sim P(\cdot\mid s')}\big[r_{\mathrm{sto}}+\gamma V^*(s'')\big].
+\label{eq:dual-u}
+\end{align}
+\textbf{决策}（仅用 $U$ 表，与 afterstate 同形）：
+\begin{equation}
+Q_{\mathrm{cand}}(\tilde a)=r(s,\tilde a)+U(f(s,\tilde a)),\qquad
+q_{\max}=\max_{\tilde a\in\mathcal A(s)}Q_{\mathrm{cand}}(\tilde a),\qquad
+a=\argmax_{\tilde a\in\mathcal A(s)}Q_{\mathrm{cand}}(\tilde a).
+\label{eq:dual-eval}
+\end{equation}
+同一步两阶段耦合更新（$\gamma=1,r_{\mathrm{sto}}=0$；\textbf{先 A 后 B}）：
+\begin{align}
+\text{更新 A：}\quad & V(s)\leftarrow V(s)+\alpha_V\big[q_{\max}-V(s)\big],\label{eq:dual-a}\\
+\text{更新 B：}\quad & y_U=\begin{cases}0,&s''\text{ 终局},\\ V(s''),&s''\text{ 非终局},\end{cases}\qquad
+U(s')\leftarrow U(s')+\alpha_U\big[y_U-U(s')\big].\label{eq:dual-b}
+\end{align}
+其中更新 A 是确定性阶段（复用 $q_{\max}$，0 额外查表），更新 B 是随机采样阶段（无内层 $\max$）。
+$q_{\max}$ 取自更新前的 $U$ 表；$y_U$ 中的 $V(s'')$ 是\textbf{更新 A 之后}的 $V$ 表
+（同一步内 A $\to$ B 的时序）。终局约定 $V(\text{终局})=0$，不更新终局 V。
+每步查表：决策 4 次 $U$ + 更新 B 1 次 $V$ = \textbf{5 次}（少于 afterstate 的 8 次），
+且 $\max$ 只出现在确定性阶段（更新 A），随机采样阶段只做线性期望采样。
+实验取 $\alpha_V=\alpha_U=\alpha=0.0025$。
+
+\begin{table}[H]
+\centering
+\caption{四类算法在同一符号体系下的机制对比（$\gamma=1$，$r_{\mathrm{sto}}=0$）。}
+\label{tab:compare}
+\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{2.05cm}>{\raggedright\arraybackslash}p{1.85cm}>{\raggedright\arraybackslash}p{3.15cm}>{\raggedright\arraybackslash}p{3.55cm}>{\raggedright\arraybackslash}p{2.5cm}@{}}
+\toprule
+算法 & 价值表示 & 动作评估 $\mathrm{EVALUATE}(s,a)$ & TD 目标 $y$（更新谁） & $P$ 未知时能否决策 \\
+\midrule
+Q-Learning & 4 张表 $V_a(s)$ & $V_a(s)$ & $r+\max_{a'}V_{a'}(s'')$；更新 $V_a(s)$ & 能（$s''$ 由环境采样） \\
+TD-State & 1 张表 $V(s)$ & $r+\sum_{s''}P(s''\mid s')V(s'')$ & $r+V(s'')$；更新 $V(s)$ & \textbf{不能（需 $P$）} \\
+TD-Afterstate & 1 张表 $U(s')$ & $r+U(f(s,a))$ & $0$ 或 $\max_{a'}[r+U(f(s'',a'))]$；更新 $U(s')$ & 能 \\
+Coupled Dual-TD & 2 张表 $V(s),U(s')$ & $r+U(f(s,a))$ & A: $q_{\max}$ 更新 $V(s)$；B: $0$ 或 $V(s'')$ 更新 $U(s')$ & 能 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% =====================================================================
+\section{四类算法的伪代码}\label{sec:pseudo}
+% =====================================================================
+
+以下四个算法共用同一 2048 环境骨架：每局从随机出块后的状态 $s$ 开始，合法动作集为
+$\mathcal A(s)$，执行动作 $a$ 后按“确定性滑动合并 $s'=f(s,a)$ $\to$ 随机出块
+$s''\sim P(\cdot\mid s')$”得到下一状态与即时奖励 $r(s,a)$；$\varepsilon=0$ 时动作均为纯贪婪。
+
+\begin{algorithm}[H]
+\small
+\caption{Q-Learning（4 张动作价值 n-tuple 表 $V_a$）}\label{alg:q}
+\begin{algorithmic}[1]
+\Require 学习率 $\alpha$，折扣 $\gamma$，终局约定 $V_a(\text{终局})=0$
+\State 初始化 4 张 17-tuple 表 $\{V_a\}_{a=0}^{3}$（全 0）
+\For{每一局}
+  \State 重置环境得到初始状态 $s$
+  \While{$s$ 不是终局}
+    \State $a\gets\argmax_{\tilde a\in\mathcal A(s)}V_{\tilde a}(s)$ \Comment{$\varepsilon=0$ 纯贪婪，平局取小动作编号}
+    \State 执行 $a$，观测 $r(s,a)$ 与随机出块后的 $s''$
+    \State $y\gets r$；\textbf{if} $s''$ 非终局 \textbf{then} $y\gets r+\gamma\max_{a'\in\mathcal A(s'')}V_{a'}(s'')$
+    \State $V_a(s)\gets V_a(s)+\alpha[y-V_a(s)]$ \Comment{只更新被选动作表；17 个 tuple 表项同加 $\delta$}
+    \State $s\gets s''$
+  \EndWhile
+\EndFor
+\end{algorithmic}
+\end{algorithm}
+
+\begin{algorithm}[H]
+\small
+\caption{TD-State（1 张状态价值 n-tuple 表 $V$；决策需已知 $P$）}\label{alg:state}
+\begin{algorithmic}[1]
+\Require $\alpha,\gamma$；\textbf{外生分布模型 $P(s''\mid s')$}（用于决策时的期望）
+\State 初始化 17-tuple 表 $V$
+\For{每一局}
+  \State 重置环境得到初始状态 $s$
+  \While{$s$ 不是终局}
+    \For{每个 $\tilde a\in\mathcal A(s)$}
+      \State $s'_{\tilde a}\gets f(s,\tilde a)$
+      \State $\mathrm{EVALUATE}(s,\tilde a)\gets r(s,\tilde a)+\gamma\sum_{s''}P(s''\mid s'_{\tilde a})V(s'')$ \Comment{\textbf{未知 $P$ 时此步不可计算}}
+    \EndFor
+    \State $a\gets\argmax_{\tilde a\in\mathcal A(s)}\mathrm{EVALUATE}(s,\tilde a)$
+    \State 执行 $a$，观测 $r$ 与 $s''$
+    \State $V(s)\gets V(s)+\alpha[r+\gamma V(s'')-V(s)]$ \Comment{$V(\text{终局})=0$}
+    \State $s\gets s''$
+  \EndWhile
+\EndFor
+\end{algorithmic}
+\end{algorithm}
+
+\begin{algorithm}[H]
+\small
+\caption{Post-Decision State TD / TD-Afterstate（1 张 afterstate 表 $U$）}\label{alg:after}
+\begin{algorithmic}[1]
+\Require 学习率 $\alpha$，$\gamma=1$，$r_{\mathrm{sto}}=0$，$\varepsilon=0$
+\State 初始化 17-tuple 表 $U$
+\For{每一局}
+  \State 重置环境得到初始状态 $s$
+  \While{$s$ 不是终局}
+    \For{每个 $\tilde a\in\mathcal A(s)$}
+      \State $Q_{\mathrm{cand}}(\tilde a)\gets r(s,\tilde a)+U(f(s,\tilde a))$
+    \EndFor
+    \State $a\gets\argmax_{\tilde a\in\mathcal A(s)}Q_{\mathrm{cand}}(\tilde a)$；\quad $s'\gets f(s,a)$
+    \State 执行 $a$，环境随机出块得到 $s''\sim P(\cdot\mid s')$
+    \If{$s''$ 终局}
+      \State $y\gets 0$
+    \Else
+      \State $y\gets\max_{a'\in\mathcal A(s'')}\big[r(s'',a')+U(f(s'',a'))\big]$
+    \EndIf
+    \State $U(s')\gets U(s')+\alpha[y-U(s')]$
+    \State $s\gets s''$
+  \EndWhile
+\EndFor
+\end{algorithmic}
+\end{algorithm}
+
+\begin{algorithm}[H]
+\small
+\caption{Coupled Dual-TD（2 张同构表 $V,U$；同一步 A$\to$B 两阶段耦合更新）}\label{alg:dual}
+\begin{algorithmic}[1]
+\Require $\alpha_V,\alpha_U$，$\gamma=1$，$r_{\mathrm{sto}}=0$，$\varepsilon=0$，$V(\text{终局})=0$
+\State 初始化两套 17-tuple 表 $V$（吃 $s$）与 $U$（吃 $s'$）；实验取 $\alpha_V=\alpha_U=0.0025$
+\For{每一局}
+  \State 重置环境得到初始状态 $s$
+  \While{$s$ 不是终局}
+    \For{每个 $\tilde a\in\mathcal A(s)$}
+      \State $Q_{\mathrm{cand}}(\tilde a)\gets r(s,\tilde a)+U(f(s,\tilde a))$
+    \EndFor
+    \State $q_{\max}\gets\max_{\tilde a}Q_{\mathrm{cand}}(\tilde a)$；\quad
+           $a\gets\argmax_{\tilde a}Q_{\mathrm{cand}}(\tilde a)$；\quad $s'\gets f(s,a)$
+    \State \textbf{更新 A：} $V(s)\gets V(s)+\alpha_V[q_{\max}-V(s)]$ \Comment{复用 $q_{\max}$，0 额外查表}
+    \State 执行 $a$，环境随机出块得到 $s''\sim P(\cdot\mid s')$
+    \State $y_U\gets 0$ 若 $s''$ 终局，否则 $y_U\gets V(s'')$ \Comment{读更新 A 之后的 $V$ 表}
+    \State \textbf{更新 B：} $U(s')\gets U(s')+\alpha_U[y_U-U(s')]$ \Comment{无内层 $\max$，仅 1 次 $V$ 查表}
+    \State $s\gets s''$
+  \EndWhile
+\EndFor
+\end{algorithmic}
+\end{algorithm}
+
+% =====================================================================
+\section{实验结果：30 次独立运行（500,000 局）}\label{sec:results}
+% =====================================================================
+
+本节按 2014 复现的 30 次独立运行设计报告两种方法。每次运行独立初始化并训练 500,000 局：
+run $r$ 的训练种子为 $20240614+r$（$r=0,\dots,29$），两方法在每个 run 上使用相同的训练种子。
+训练过程中每 25,000 局做一次贪婪评估（每次 200 局），末点 500,000 局为 1,000 局最终评估；
+评估种子由 run 派生、与训练流不相交（表~\ref{tab:protocol}）。
+
+\subsection{最终评估对比（30 次独立运行）}
+
+\begin{table}[H]
+\centering
+\caption{500,000 局训练后的最终结果（$\alpha=0.0025$，30 次独立运行；均值 $\pm$ 95\% 置信区间半宽；每次运行 1,000 局最终评估）。
+CPU time 为 6 进程并行执行时测得的纯训练 process time，含 CPU 争用开销，仅作同设置下的相对比较。}
+\label{tab:final}
+\small
+\begin{tabular}{@{}lccc@{}}
+\toprule
+Algorithm & Winning rate & Total score & CPU time [s] \\
+\midrule
+TD-Afterstate & $0.9033 \pm 0.0077$ & $51\,282.7 \pm 633.1$ & $467.5 \pm 12.2$ \\
+Coupled Dual-TD & $0.8811 \pm 0.0050$ & $46\,701.4 \pm 879.1$ & $398.0 \pm 11.5$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{学习曲线}
+
+图~\ref{fig:winning-rate} 与图~\ref{fig:total-score} 分别给出胜率与总分随训练局数（$\times1000$）的变化。
+实线为 30 次独立运行的均值，阴影带为 95\% 置信区间半宽；训练过程中每 25,000 局评估一次
+（每次 200 局），末点 500,000 局为 1,000 局最终评估。
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.85\textwidth]{figures/post_decision_multirun_winning_rate.pdf}
+  \caption{Winning Rate 随训练局数（$\times1000$）的变化（$\alpha=0.0025$，30 次独立运行）。实线为均值，阴影带为 95\% 置信区间半宽。}
+  \label{fig:winning-rate}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.85\textwidth]{figures/post_decision_multirun_total_score.pdf}
+  \caption{Total Score 随训练局数（$\times1000$）的变化（$\alpha=0.0025$，30 次独立运行）。实线为均值，阴影带为 95\% 置信区间半宽。}
+  \label{fig:total-score}
+\end{figure}
+
+\paragraph{观察（简短）。}
+\begin{itemize}[leftmargin=1.6em,itemsep=1pt]
+  \item 30 次独立运行（每次 1,000 局最终评估）：TD-Afterstate 胜率 $0.9033\pm0.0077$、平均总分
+        $51\,282.7\pm633.1$；Coupled Dual-TD 胜率 $0.8811\pm0.0050$、平均总分
+        $46\,701.4\pm879.1$。TD-Afterstate 的 30-run 数值与 2014 复现完全一致
+        （$0.9033\pm0.0077$ / $51\,282.7\pm633.1$），验证了本实现与复现协议的一致性。
+  \item 同 run 配对差（TD-Afterstate $-$ Coupled Dual-TD）：胜率 $+2.21$ 个百分点
+        （95\% CI 半宽 0.95），平均总分 $+4\,581.3$（$\pm1\,088.8$）；TD-Afterstate 仍显著领先。
+        30 次运行中有 3 次 Coupled Dual-TD 的胜率反超（总分 30 次均未反超）。
+  \item 两条学习曲线都在上升并趋于平缓：胜率从 25,000 局的 44.0\% vs 7.8\% 升到 100,000 局的
+        81.9\% vs 71.3\%、500,000 局的 90.3\% vs 88.1\%，差距由 36.2 个百分点缩小到 2.2 个百分点。
+  \item 30 次运行合计 30,000 局最终评估中，最大方块达到 8192 的局数分别为 76（TD-Afterstate）
+        与 86（Coupled Dual-TD）。
+  \item CPU time：并行测量的 30-run 均值为 $467.5\pm12.2$ s（TD-Afterstate）与 $398.0\pm11.5$ s
+        （Coupled Dual-TD）；此前单 run 串行测量为 320.53 s 与 278.50 s，绝对值不可直接比较。
+\end{itemize}
+
+
+% =====================================================================
+\section{结论}\label{sec:conclusion}
+% =====================================================================
+
+\begin{enumerate}[leftmargin=1.8em,itemsep=2pt]
+  \item 在“外生分布 $P$ 未知”的两阶段分解设定下，TD-State 因决策式含未知期望而无法使用；
+        TD-Afterstate 与 Coupled Dual-TD 都只需已知确定性规则 $f,r$ 与学得的价值表即可决策。
+        四种算法的数学定义、Bellman 方程与伪代码已在第 2--3 节统一给出。
+  \item 在统一 500,000 局协议（$\alpha=0.0025$、$\varepsilon=0$、同一评估集）下，30 次独立运行
+        显示 \textbf{TD-Afterstate 仍显著优于 Coupled Dual-TD}：胜率 $0.9033\pm0.0077$ vs
+        $0.8811\pm0.0050$（配对差 2.21 个百分点，95\% CI 半宽 0.95），平均总分
+        $51\,282.7\pm633.1$ vs $46\,701.4\pm879.1$（配对差 $4\,581.3\pm1\,088.8$）。
+  \item 30 次独立运行的学习曲线（胜率 / 总分随训练局数）同样显示：两者都在上升并趋于平缓，
+        胜率差距由 25,000 局的 36.2 个百分点缩小到 500,000 局的 2.2 个百分点；
+        TD-Afterstate 的 30-run 数值与 2014 复现完全一致，验证了实现的一致性。
+  \item 结论：\textbf{Coupled Dual-TD 的设想（把 $\max$ 锁在确定性阶段）在 500,000 局下
+        尚未超过 TD-Afterstate}；其价值分解在样本效率上的理论优势仍需更合适的
+        时间尺度 / 目标设计才能兑现。原始新算法与基线均完整保留、可复现、可比较。
+\end{enumerate}
+
+\end{document}

@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
-"""Start the unified 2048 web UI with all five trained RL models wired in.
+"""Start the unified 2048 web UI with all seven trained RL models wired in.
 
 The game itself lives in ``GAME/`` and can run standalone (``python GAME/run.py``).
 This entry point builds the unified :class:`src.integration.adapters.UnifiedModelProvider`
-and injects it into the GAME server.  The provider exposes exactly the five
+and injects it into the GAME server.  The provider exposes exactly the seven
 completed models recorded in :mod:`src.integration.model_registry`, grouped in
-the UI as ``Reproduce (2014)`` (Q-Learning, TD-State, TD-Afterstate) and
-``Deep RL`` (FC-CNN+TD-Afterstate, FC-CNN+Double DQN).  You can switch between
+the UI as ``Reproduce (2014)`` (Q-Learning, TD-State, TD-Afterstate),
+``Deep RL`` (FC-CNN+TD-Afterstate, FC-CNN+Double DQN) and
+``Post-Decision TD (500k)`` (TD-Afterstate, Coupled Dual-TD).  You can switch between
 manual play and auto mode (pick a trained model, adjust the move-speed slider,
 pause/resume, switch models or modes at any time).  A custom provider can still
 be plugged in with ``--provider package.module:attribute``.
@@ -100,8 +101,8 @@ def build_parser() -> argparse.ArgumentParser:
     defaults = config.PLAY_DEFAULTS
     parser = argparse.ArgumentParser(
         description=(
-            "Run the 2048 game web UI with all five trained RL models selectable in auto mode "
-            "(Reproduce (2014) and Deep RL groups)."
+            "Run the 2048 game web UI with all seven trained RL models selectable in auto mode "
+            "(Reproduce (2014), Deep RL and Post-Decision TD (500k) groups)."
         ),
         formatter_class=argparse.ArgumentDefaultsHelpFormatter,
     )
@@ -137,7 +138,7 @@ def _print_model_summary(provider: Any) -> None:
     unavailable = [model for model in models if not model.get("available", True)]
     if available:
         parts: list[str] = []
-        for group in ("Reproduce (2014)", "Deep RL"):
+        for group in ("Reproduce (2014)", "Deep RL", "Post-Decision TD (500k)"):
             names = [
                 str(model.get("name") or model.get("id"))
                 for model in available
@@ -148,7 +149,7 @@ def _print_model_summary(provider: Any) -> None:
         rest = [
             str(model.get("name") or model.get("id"))
             for model in available
-            if str(model.get("group") or "") not in ("Reproduce (2014)", "Deep RL")
+            if str(model.get("group") or "") not in ("Reproduce (2014)", "Deep RL", "Post-Decision TD (500k)")
         ]
         if rest:
             parts.append("Other: " + ", ".join(rest))
@@ -203,7 +204,7 @@ def main(argv: list[str] | None = None) -> int:
                 device=str(args.device),
                 reproduce_checkpoint_dir=checkpoint_dir,
             )
-            provider_source = "unified registry: Reproduce (2014) + Deep RL (five trained models)"
+            provider_source = "unified registry: Reproduce (2014) + Deep RL + Post-Decision TD (500k) (seven trained models)"
         except Exception as error:  # pragma: no cover - defensive wiring
             print(f"warning: RL models disabled ({error}); manual play still works.", file=sys.stderr)
             provider = None

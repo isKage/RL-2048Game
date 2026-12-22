@@ -1,0 +1,67 @@
+# Post-Decision TD 初步实验配置（25,000 局，单 run）。
+# 与 configs/reproduce/td_afterstate.yaml 共享同一 17 x 4-tuple 网络、环境与 alpha 语义。
+schema: 2048-post-decision-config/v1
+method: td_afterstate
+label: "TD-Afterstate"
+
+experiment:
+  runs: 1
+  games: 25000
+  alpha: 0.0025
+  epsilon: 0.0
+  eval_games: 1000
+  curve_eval_interval: 2500
+  curve_eval_games: 200
+  save_every: 2500
+  train_chunk_games: 2500
+  seed: 20240614
+  eval_seed: 10240617
+  curve_eval_seed: 10240618
+  backend: numba
+
+environment:
+  board_size: 4
+  initial_tiles: 2
+  spawn_two_prob: 0.9
+  spawn_four_prob: 0.1
+  spawn_cell: uniform_empty
+  reward: sum_of_merged_tile_values
+  win_tile: 2048
+  terminal: no_legal_actions
+
+network:
+  name: standard
+  tuple_length: 4
+  num_values: 15
+  num_tuples: 17
+  tuple_weights: 50625
+  total_weights: 860625
+  position_weights: [3375, 225, 15, 1]
+  max_exponent: 14
+  max_tile_representable: 16384
+  tuple_cells:
+    - [0, 1, 2, 3]
+    - [4, 5, 6, 7]
+    - [8, 9, 10, 11]
+    - [12, 13, 14, 15]
+    - [0, 4, 8, 12]
+    - [1, 5, 9, 13]
+    - [2, 6, 10, 14]
+    - [3, 7, 11, 15]
+    - [0, 1, 4, 5]
+    - [1, 2, 5, 6]
+    - [2, 3, 6, 7]
+    - [4, 5, 8, 9]
+    - [5, 6, 9, 10]
+    - [6, 7, 10, 11]
+    - [8, 9, 12, 13]
+    - [9, 10, 13, 14]
+    - [10, 11, 14, 15]
+
+algorithm:
+  kind: afterstate_td
+  tables: 1
+  value_target: "0 if s'' terminal else max_a' [r(s'',a') + U(f(s'',a'))]"
+  update: "U(s') <- U(s') + alpha * (y - U(s'))"
+  gamma: 1.0
+  r_sto: 0.0

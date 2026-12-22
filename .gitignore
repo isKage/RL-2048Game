@@ -19,6 +19,8 @@ build/
 dist/
 .venv/
 venv/
+# workspace-local numba wheel (see docs/post_decision/README.md)
+.deps/
 
 # ---- Scratch / agent working files ----
 agent-prompts/temp/
@@ -101,6 +103,16 @@ outputs/reports/full/*
 !outputs/reports/full/figures/
 outputs/reports/full/figures/*
 !outputs/reports/full/figures/*.pdf
+!outputs/reports/full/full.tex
+!outputs/reports/full/full.pdf
+
+# ---- post_decision branch docs / report (track only the written deliverables) ----
+!docs/post_decision/
+docs/post_decision/*
+!docs/post_decision/*.md
+!outputs/reports/post_decision/
+outputs/reports/post_decision/*
+!outputs/reports/post_decision/summary.md
 
 # agent-space
 agent-space/

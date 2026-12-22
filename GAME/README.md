@@ -3,7 +3,7 @@
 > 本目录是**完全独立**的 2048 小游戏：纯 Python 标准库实现游戏核心与 HTTP 服务，
 > 前端为原生 HTML/CSS/ES Modules + 轻量 Canvas，**零第三方依赖、零 `src/` 导入**。
 > 手动游玩直接运行 `python GAME/run.py`；接入 RL 模型时由 `main/play.py` 通过
-> `PolicyProvider` 协议注入五种已训练模型（按 `Reproduce (2014)` / `Deep RL` 分组）。
+> `PolicyProvider` 协议注入七种已训练模型（按 `Reproduce (2014)` / `Deep RL` / `Post-Decision TD (500k)` 分组）。
 
 ---
 
@@ -45,7 +45,7 @@ python -m GAME.run --port 8765              # 模块方式等价
 # ② 用 Mock Provider 预览自动模式（3 个演示启发式策略，非 RL 模型）
 python GAME/tests/mock_provider.py --port 8765 --seed 42
 
-# ③ 接入真实 RL 模型（由 main/play.py 注入统一五模型 provider）
+# ③ 接入真实 RL 模型（由 main/play.py 注入统一七模型 provider）
 python main/play.py --port 8000 --open-browser
 # 或直接使用 GAME 的注入接口（见 §4）
 ```
@@ -57,7 +57,7 @@ python main/play.py --port 8000 --open-browser
 - **视觉**：低饱和极光渐变 + 缓慢漂移柔光斑（CSS 大光斑 52–76s 周期 + 轻量 Canvas 光斑/微尘 ≤30fps）、毛玻璃棋盘（`backdrop-filter: blur(20px) saturate(180%)`、1px 高光边框、内外阴影、大圆角）、玻璃方块（边缘高光、内阴影、折射高光、随数值递进的低饱和高明度统一色系）、玻璃分数/最佳/步数卡、玻璃控制面板与按钮。
 - **深浅色**：默认跟随 `prefers-color-scheme`（首屏内联脚本提前解析，无闪烁），右上角按钮可手动切换并持久化；`prefers-color-scheme` 实时变化时自动跟随（除非用户手动固定）。
 - **手动模式**：方向键 / `WASD`、棋盘上鼠标拖动或触摸滑动；非法方向有轻微回弹提示；`R` 重新开始；快速连按会排队（只保留最新一个）且不与服务端失步。
- - **自动模式**：随时通过玻璃分段控件切换；自动拉取 `/api/models` 渲染模型卡片（显示名称、算法、训练局数、评估局数、胜率、平均得分；悬停/读屏含完整描述），支持键盘方向键选择。模型带可选 `group` / `group_order` 时按组渲染（统一入口为 `Reproduce (2014)` 三张 + `Deep RL` 两张，带组标题、同一 `radiogroup` 内仍可跨五张卡方向键导航）；未带 `group` 的 provider 保持原有平铺渲染。`available: false` 的卡片禁用并显示「不可用」与错误原因，不会被自动选中或回退选择。自动运行时显示 **暂停 / 继续** 控件（`#auto-pause-btn`）：暂停立即停止后续自动落子（在途响应最多应用已提交的一步后冻结，棋盘/分数/当前模型不变），继续从同一棋盘恢复且只保留一个自动循环；游戏结束、切换模型、新游戏、离开自动模式与 win overlay 都会清理暂停状态。速度滑条 **0.5×–8×**（每步 800ms–50ms），实时显示倍率与毫秒；状态行展示运行/暂停/等待继续/结束/错误；切回手动即暂停。
+ - **自动模式**：随时通过玻璃分段控件切换；自动拉取 `/api/models` 渲染模型卡片（显示名称、算法、训练局数、评估局数、胜率、平均得分；悬停/读屏含完整描述），支持键盘方向键选择。模型带可选 `group` / `group_order` 时按组渲染（统一入口为 `Reproduce (2014)` 三张 + `Deep RL` 两张 + `Post-Decision TD (500k)` 两张，带组标题、同一 `radiogroup` 内仍可跨七张卡方向键导航）；未带 `group` 的 provider 保持原有平铺渲染。`available: false` 的卡片禁用并显示「不可用」与错误原因，不会被自动选中或回退选择。自动运行时显示 **暂停 / 继续** 控件（`#auto-pause-btn`）：暂停立即停止后续自动落子（在途响应最多应用已提交的一步后冻结，棋盘/分数/当前模型不变），继续从同一棋盘恢复且只保留一个自动循环；游戏结束、切换模型、新游戏、离开自动模式与 win overlay 都会清理暂停状态。速度滑条 **0.5×–8×**（每步 800ms–50ms），实时显示倍率与毫秒；状态行展示运行/暂停/等待继续/结束/错误；切回手动即暂停。
 - **计分**：得分滚动（从当前显示值单调滚动到目标值，快节奏自动对弈下也不会回跳）、`+N` 浮动增量、最佳分本地持久化（`localStorage: rl2048.best`）与破纪录光晕、目标 2048 进度条。
 - **覆盖层**：达成 2048（`继续游戏` / `新游戏`，继续后不再重复弹出）；游戏结束（`再来一局` / `查看棋盘`，`Esc` 关闭、`R` 重开）；焦点自动落到主按钮并支持 Tab 循环与 Esc。
 - **动效**：滑动 140ms（`cubic-bezier`）、合并 190ms 弹性回弹（`0.34,1.56,0.64,1`）、新方块 125ms 淡入缩放；合并触发轻微光晕与 7 颗粒子（2048 合并加强）；仅使用 `transform`/`opacity` 与轻量 Canvas，无重型滤镜堆叠。
@@ -179,7 +179,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File GAME/tests/ui/run-e2e.ps1 -M
 - **性能**：背景 Canvas ≤30fps 且 `document.hidden` 时跳过；合并粒子仅在存活期间开 rAF；动画仅 `transform`/`opacity`；无 `filter: blur()` 于大区域（毛玻璃由 `backdrop-filter` 承担，性能模式关闭）；E2E 在 8× 自动对弈期间实测 rAF 平均 >150fps（无头 Chrome，无 long task）。
 - **浏览器要求**：现代 Chromium/Safari/Firefox（`backdrop-filter`、CSS 自定义属性、ES Modules、`ResizeObserver`、`Intl.NumberFormat`）；不依赖构建工具或外部字体/网络资源。
 - **已知限制**：未实现音效（需求为可选/默认关闭）；棋盘尺寸固定 4×4；单页面单局（本地单人）；自动模式依赖浏览器轮询 `/api/auto/step`（非服务端推送）；`MockPolicyProvider` 的 500k 局/胜率/均分是演示用假数据，真实数值来自 `main/play.py` 注入的统一 provider。
- - **模型卡片**：显示 `name`（五个模型：Q-Learning / TD-State / TD-Afterstate / FC-CNN+TD-Afterstate / FC-CNN+Double DQN）、`trained_games`、`eval_games`、`win_rate`、`mean_score`；有 `algorithm_label`/`algorithm` 且与名称不同时额外显示；悬停/读屏含 provider `description`；多 run 时 provider 自动在名称后附加 `(run xx, N games)`，列表可滚动。带 `group` 时显示组标题（`Reproduce (2014)` / `Deep RL`），卡片的 `aria-label` 也以组名开头，避免两个 TD-Afterstate 混淆；`available:false` 的卡片显示「不可用」+ `error`（`sub` 文本、`title`、`aria-label`），`disabled`、`aria-disabled=true`、`tabindex=-1`，方向键导航会跳过它。
+ - **模型卡片**：显示 `name`（七个模型：Q-Learning / TD-State / TD-Afterstate / FC-CNN+TD-Afterstate / FC-CNN+Double DQN / Post-Decision TD-Afterstate / Post-Decision Coupled Dual-TD）、`trained_games`、`eval_games`、`win_rate`、`mean_score`；有 `algorithm_label`/`algorithm` 且与名称不同时额外显示；悬停/读屏含 provider `description`；多 run 时 provider 自动在名称后附加 `(run xx, N games)`，列表可滚动。带 `group` 时显示组标题（`Reproduce (2014)` / `Deep RL` / `Post-Decision TD (500k)`），卡片的 `aria-label` 也以组名开头，避免两个 TD-Afterstate 混淆；`available:false` 的卡片显示「不可用」+ `error`（`sub` 文本、`title`、`aria-label`），`disabled`、`aria-disabled=true`、`tabindex=-1`，方向键导航会跳过它。
 
 ## 10. 故障排查
 

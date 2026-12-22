@@ -24,7 +24,7 @@ class PlayEntryTests(unittest.TestCase):
             encoding="utf-8", errors="replace",
         )
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("five trained RL models", result.stdout)
+        self.assertIn("seven trained RL models", result.stdout)
         self.assertIn("--checkpoint-dir", result.stdout)
         self.assertIn("--no-models", result.stdout)
 
@@ -36,7 +36,7 @@ class PlayEntryTests(unittest.TestCase):
                 encoding="utf-8", errors="replace",
             )
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("five trained RL models", result.stdout)
+        self.assertIn("seven trained RL models", result.stdout)
 
     def test_resolve_legacy_checkpoint_root_maps_to_reproduce_subdir(self):
         from main.play import _resolve_reproduce_checkpoint_dir
@@ -47,7 +47,7 @@ class PlayEntryTests(unittest.TestCase):
             ROOT / "outputs" / "checkpoints" / "reproduce",
         )
 
-    def test_unified_entry_starts_from_another_cwd_and_serves_five_grouped_models(self):
+    def test_unified_entry_starts_from_another_cwd_and_serves_seven_grouped_models(self):
         with tempfile.TemporaryDirectory() as tmp:
             process = subprocess.Popen(
                 [sys.executable, str(ROOT / "main" / "play.py"), "--port", "0", "--seed", "7", "--quiet"],
@@ -76,10 +76,10 @@ class PlayEntryTests(unittest.TestCase):
                 with urllib.request.urlopen(url + "api/models", timeout=30) as response:
                     payload = json.loads(response.read().decode("utf-8"))
                 self.assertTrue(payload["available"])
-                self.assertEqual(len(payload["models"]), 5)
+                self.assertEqual(len(payload["models"]), 7)
                 self.assertEqual(
                     [m["group"] for m in payload["models"]],
-                    ["Reproduce (2014)"] * 3 + ["Deep RL"] * 2,
+                    ["Reproduce (2014)"] * 3 + ["Deep RL"] * 2 + ["Post-Decision TD (500k)"] * 2,
                 )
                 self.assertTrue(all(m["available"] for m in payload["models"]))
             finally:

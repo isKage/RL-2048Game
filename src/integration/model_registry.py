@@ -1,7 +1,7 @@
-"""Explicit registry of the five trained 2048 RL models exposed in the GAME UI.
+"""Explicit registry of the seven trained 2048 RL models exposed in the GAME UI.
 
 The registry is the single source of truth for model discovery: a hand-written
-list of the five completed models (no directory scan, so cache/temporary files
+list of the seven completed models (no directory scan, so cache/temporary files
 can never be mistaken for selectable models).  Each entry records the display
 name, the UI group, the algorithm type, the checkpoint path relative to the
 project root and the branch adapter that loads it.
@@ -9,7 +9,9 @@ project root and the branch adapter that loads it.
 Groups (in display order):
 
 * ``Reproduce (2014)`` -- Q-Learning, TD-State, TD-Afterstate (n-tuple TD);
-* ``Deep RL``          -- FC-CNN+TD-Afterstate, FC-CNN+Double DQN.
+* ``Deep RL``          -- FC-CNN+TD-Afterstate, FC-CNN+Double DQN;
+* ``Post-Decision TD (500k)`` -- TD-Afterstate, Coupled Dual-TD (post-decision
+  TD, 30 independent runs x 500,000 games; see ``src/post_decision``).
 
 Model ids are unchanged from the pre-migration providers so existing saved
 auto-mode selections keep working.
@@ -26,12 +28,14 @@ PROJECT_ROOT: Path = Path(__file__).resolve().parents[2]
 
 REPRODUCE_GROUP: str = "Reproduce (2014)"
 DEEP_RL_GROUP: str = "Deep RL"
-GROUPS: tuple[str, ...] = (REPRODUCE_GROUP, DEEP_RL_GROUP)
+POST_DECISION_GROUP: str = "Post-Decision TD (500k)"
+GROUPS: tuple[str, ...] = (REPRODUCE_GROUP, DEEP_RL_GROUP, POST_DECISION_GROUP)
 
 #: Adapter names used by :mod:`src.integration.model_loader`.
 REPRODUCE_ADAPTER: str = "reproduce"
 DEEP_RL_ADAPTER: str = "deep_rl"
-ADAPTERS: tuple[str, ...] = (REPRODUCE_ADAPTER, DEEP_RL_ADAPTER)
+POST_DECISION_ADAPTER: str = "post_decision"
+ADAPTERS: tuple[str, ...] = (REPRODUCE_ADAPTER, DEEP_RL_ADAPTER, POST_DECISION_ADAPTER)
 
 
 @dataclass(frozen=True)
@@ -67,8 +71,9 @@ class ModelSpec:
         }
 
 
-#: The five completed models, in the UI display order: three 2014 reproduce
-#: methods first, then the two Deep RL methods.
+#: The seven completed models, in the UI display order: three 2014 reproduce
+#: methods first, then the two Deep RL methods, then the two post-decision TD
+#: methods.
 MODEL_SPECS: tuple[ModelSpec, ...] = (
     ModelSpec(
         id="q-learning",
@@ -125,6 +130,28 @@ MODEL_SPECS: tuple[ModelSpec, ...] = (
         adapter=DEEP_RL_ADAPTER,
         description="Deep RL: FC-CNN + Global Embedding, Double DQN Q-network.",
     ),
+    ModelSpec(
+        id="post_decision_td_afterstate",
+        name="Post-Decision TD-Afterstate",
+        group=POST_DECISION_GROUP,
+        group_order=2,
+        algorithm="post_decision_td_afterstate",
+        algorithm_label="TD-Afterstate (500k)",
+        checkpoint="outputs/checkpoints/post_decision_td_afterstate.npz",
+        adapter=POST_DECISION_ADAPTER,
+        description="Post-decision TD (500,000 games): TD-Afterstate, single U table (17 x 4-tuple n-tuple).",
+    ),
+    ModelSpec(
+        id="post_decision_td_coupled_dual",
+        name="Post-Decision Coupled Dual-TD",
+        group=POST_DECISION_GROUP,
+        group_order=2,
+        algorithm="post_decision_td_coupled_dual",
+        algorithm_label="Coupled Dual-TD (500k)",
+        checkpoint="outputs/checkpoints/post_decision_td_coupled_dual.npz",
+        adapter=POST_DECISION_ADAPTER,
+        description="Post-decision TD (500,000 games): Coupled Dual-TD, V + U tables.",
+    ),
 )
 
 MODEL_IDS: tuple[str, ...] = tuple(spec.id for spec in MODEL_SPECS)
@@ -150,7 +177,7 @@ def checkpoint_path(
 
 
 def registry_entries() -> list[dict[str, Any]]:
-    """Return the five registry records as plain dicts (in display order)."""
+    """Return the seven registry records as plain dicts (in display order)."""
     return [spec.to_dict() for spec in MODEL_SPECS]
 
 
@@ -187,8 +214,12 @@ def validate_registry(specs: Iterable[ModelSpec] | None = None) -> None:
         if not (
             spec.checkpoint.startswith("outputs/checkpoints/reproduce/")
             or spec.checkpoint.startswith("outputs/checkpoints/deep-rl/")
+            or spec.checkpoint.startswith("outputs/checkpoints/post_decision")
         ):
-            raise ValueError(f"{spec.id!r}: checkpoint must live under outputs/checkpoints/reproduce/ or outputs/checkpoints/deep-rl/")
+            raise ValueError(
+                f"{spec.id!r}: checkpoint must live under outputs/checkpoints/reproduce/, "
+                "outputs/checkpoints/deep-rl/ or outputs/checkpoints/post_decision"
+            )
     if len(entries) != len(MODEL_IDS):
         raise ValueError(f"expected {len(MODEL_IDS)} registry entries, got {len(entries)}")
 
@@ -202,6 +233,8 @@ __all__ = [
     "DEEP_RL_ADAPTER",
     "DEEP_RL_GROUP",
     "GROUPS",
+    "POST_DECISION_ADAPTER",
+    "POST_DECISION_GROUP",
     "MODEL_IDS",
     "MODEL_SPECS",
     "ModelSpec",
