@@ -1,0 +1,78 @@
+# Stochastic-reward branch, method 2: PDS-PBRS + Coupled Dual-TD.
+# 17 x 4-tuple n-tuple network, gamma = 1.0, epsilon = 0.0, alpha_v = alpha_u = 0.0025.
+# 500,000 training games, one run (runs: 1); shared seeds with post_decision.
+# Mathematical definition: docs/stochastic_reward/doc.tex (section 2, method 2).
+schema: 2048-stochastic-reward-config/v1
+method: pbrs_coupled_dual
+label: "PBRS Coupled Dual-TD"
+
+experiment:
+  runs: 1
+  games: 500000
+  alpha: 0.0025
+  epsilon: 0.0
+  eval_games: 1000
+  curve_eval_interval: 25000
+  curve_eval_games: 200
+  save_every: 50000
+  train_chunk_games: 5000
+  seed: 20240614
+  eval_seed: 10240617
+  curve_eval_seed: 10240618
+  backend: numba
+
+environment:
+  board_size: 4
+  initial_tiles: 2
+  spawn_two_prob: 0.9
+  spawn_four_prob: 0.1
+  spawn_cell: uniform_empty
+  reward: sum_of_merged_tile_values
+  win_tile: 2048
+  terminal: no_legal_actions
+
+network:
+  name: standard
+  tuple_length: 4
+  num_values: 15
+  num_tuples: 17
+  tuple_weights: 50625
+  total_weights: 860625
+  position_weights: [3375, 225, 15, 1]
+  max_exponent: 14
+  max_tile_representable: 16384
+  tuple_cells:
+    - [0, 1, 2, 3]
+    - [4, 5, 6, 7]
+    - [8, 9, 10, 11]
+    - [12, 13, 14, 15]
+    - [0, 4, 8, 12]
+    - [1, 5, 9, 13]
+    - [2, 6, 10, 14]
+    - [3, 7, 11, 15]
+    - [0, 1, 4, 5]
+    - [1, 2, 5, 6]
+    - [2, 3, 6, 7]
+    - [4, 5, 8, 9]
+    - [5, 6, 9, 10]
+    - [6, 7, 10, 11]
+    - [8, 9, 12, 13]
+    - [9, 10, 13, 14]
+    - [10, 11, 14, 15]
+
+algorithm:
+  kind: pbrs_coupled_dual
+  tables: 2
+  alpha_v: 0.0025
+  alpha_u: 0.0025
+  gamma: 1.0
+  beta: 1.0
+  potential:
+    w_eq: 2.0
+    w_near: 1.0
+    w_diff: 0.5
+  r_det: "r_merge + beta * (Phi(s') - Phi(s))"
+  r_sto: "beta * (gamma * Phi(s'') - Phi(s'))"
+  evaluate: "r_merge + beta * Phi(s') + U_tilde(s')"
+  update_a: "V_tilde(s) <- V_tilde(s) + alpha_v * (q_max - V_tilde(s)), q_max = max_a [r_det(s,a) + U_tilde(f(s,a))]"
+  update_b: "U_tilde(s') <- U_tilde(s') + alpha_u * (y_U - U_tilde(s')), y_U = r_sto + gamma * V_tilde(s'')"

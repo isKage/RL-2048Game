@@ -1,0 +1,415 @@
+\documentclass[UTF8,a4paper,11pt]{ctexart}
+\usepackage[margin=2.1cm]{geometry}
+\usepackage{amsmath,amssymb,bm,amsthm}
+\usepackage{booktabs,array,float}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,calc,fit,backgrounds}
+\usepackage[most]{tcolorbox}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\usepackage[hidelinks]{hyperref}
+
+\setlength{\parskip}{3pt}
+\linespread{1.18}
+
+% ---------------- colors ----------------
+\definecolor{navy}{HTML}{162D4C}
+\definecolor{teal}{HTML}{0F766E}
+\definecolor{amber}{HTML}{D97706}
+\definecolor{crimson}{HTML}{BE123C}
+\definecolor{soft}{HTML}{F1F5F9}
+
+% ---------------- boxes ----------------
+\newtcolorbox{idea}[1][核心直觉]{enhanced,breakable,colback=teal!5,colframe=teal,
+  fonttitle=\bfseries,title={#1},arc=2mm,boxrule=0.8pt,left=2mm,right=2mm,top=1mm,bottom=1mm}
+\newtcolorbox{warn}[1][关键注意]{enhanced,breakable,colback=crimson!4,colframe=crimson,
+  fonttitle=\bfseries,title={#1},arc=2mm,boxrule=0.8pt,left=2mm,right=2mm,top=1mm,bottom=1mm}
+\newtcolorbox{flow}[1][数据流动（按时间顺序）]{enhanced,breakable,colback=navy!3,colframe=navy,
+  fonttitle=\bfseries,title={#1},arc=2mm,boxrule=0.8pt,left=2mm,right=2mm,top=1mm,bottom=1mm}
+\newtcolorbox{thm}[1][理论性质]{enhanced,breakable,colback=amber!6,colframe=amber,
+  fonttitle=\bfseries,title={#1},arc=2mm,boxrule=0.8pt,left=2mm,right=2mm,top=1mm,bottom=1mm}
+
+% step badge
+\newcommand{\stp}[1]{\tikz[baseline=(c.base)]\node[circle,fill=amber,text=white,font=\scriptsize\bfseries,inner sep=1.2pt,minimum size=13pt](c){#1};}
+\newcommand{\E}{\mathbb{E}}
+
+% pseudocode tweaks
+\algrenewcommand\algorithmicrequire{\textbf{输入：}}
+\algrenewcommand\algorithmicensure{\textbf{输出：}}
+\algrenewcommand{\algorithmiccomment}[1]{\hfill\textcolor{teal}{$\triangleright$ #1}}
+\floatname{algorithm}{算法}
+
+% ---------------- tikz styles ----------------
+\tikzset{
+  box/.style={draw=navy,rounded corners=3pt,fill=white,align=center,minimum height=1.05cm,minimum width=1.8cm,font=\small,line width=0.8pt},
+  hbox/.style={box,draw=teal,fill=teal!8},
+  rbox/.style={box,draw=crimson,fill=crimson!6},
+  ubox/.style={box,draw=amber,fill=amber!10,minimum width=2.1cm},
+  flowarr/.style={-{Stealth[length=2.3mm]},line width=0.9pt,navy},
+  stoarr/.style={-{Stealth[length=2.3mm]},line width=0.9pt,crimson,densely dashed},
+  updarr/.style={-{Stealth[length=2.3mm]},line width=1.05pt,amber,dashed},
+  updteal/.style={-{Stealth[length=2.3mm]},line width=1.05pt,teal,dashed},
+  num/.style={circle,fill=amber,text=white,font=\scriptsize\bfseries,inner sep=1.2pt,minimum size=13pt},
+  lbl/.style={font=\footnotesize,align=center,text=navy}
+}
+
+\title{\vspace{-2em}\textbf{外生随机奖励设计：PDS-PBRS 与非对称风险敏感 PDS-TD}\\[4pt]
+\large 基于两阶段分解随机 MDP 的三种新方法设计文档（\texttt{stochastic\_reward} 分支）}
+\author{}
+\date{}
+
+\begin{document}
+\maketitle
+\vspace{-1.5em}
+
+% =====================================================================
+\section{研究动机：从 $r_{\mathrm{sto}}\equiv 0$ 到主动设计 $r_{\mathrm{sto}}(s',s'')$}
+% =====================================================================
+
+在两阶段分解随机 MDP $\mathcal{M}=(\mathcal{S},\mathcal{S}',\mathcal{A},f,P,r_{\mathrm{det}},r_{\mathrm{sto}},\gamma)$ 中，单步转移由\textbf{确定性可控阶段}（$s \xrightarrow{a} s'=f(s,a)$，获得 $r_{\mathrm{det}}(s,a)$）与\textbf{外生随机阶段}（$s' \sim P(\cdot\mid s') \to s''$，获得 $r_{\mathrm{sto}}(s',s'')$）串联而成。对应的两阶段耦合 Bellman 最优方程为：
+\begin{align}
+\text{\textbf{(I) 确定性优化方程：}}\quad & V^*(s) \;=\; \max_{a\in\mathcal{A}(s)}\big[\,r_{\mathrm{det}}(s,a) + U^*(f(s,a))\,\big], \label{eq:coupled-v}\\
+\text{\textbf{(II) 外生随机期望方程：}}\quad & U^*(s') \;=\; \E_{s''\sim P(\cdot\mid s')}\big[\,r_{\mathrm{sto}}(s',s'') + \gamma\,V^*(s'')\,\big]. \label{eq:coupled-u}
+\end{align}
+消去 $V^*$ 即得后决策 Bellman 最优方程：
+\begin{equation}\label{eq:bellman-post}
+U^*(s') \;=\; \E_{s''\sim P(\cdot\mid s')}\!\left[\,r_{\mathrm{sto}}(s',s'') + \gamma \max_{a'\in\mathcal{A}(s'')}\big\{\,r_{\mathrm{det}}(s'',a') + U^*(f(s'',a'))\,\big\}\,\right].
+\end{equation}
+
+在既有 2048 实验中，标准 TD-Afterstate（算法 1）与 Coupled Dual-TD（算法 2）均默认外生随机奖励 $r_{\mathrm{sto}}(s',s'') \equiv 0$，即只把合并得分 $r_{\mathrm{merge}}$ 记作确定性奖励 $r_{\mathrm{det}}$，完全不对随机出块阶段 $s'\to s''$ 施加任何奖励塑形或风险反馈。
+
+本文档围绕两条核心思路，在不改变“外生分布 $P$ 未知、决策无需枚举随机性、17$\times$4-tuple 网络架构一致”的前提下，设计 \textbf{3 个新方法}：
+\begin{enumerate}[leftmargin=2em,itemsep=2pt]
+  \item \textbf{方法 1（\texttt{pbrs\_td\_afterstate}）}：两阶段配对势能塑形（PDS-PBRS）+ 算法 1（Post-Decision TD）；
+  \item \textbf{方法 2（\texttt{pbrs\_coupled\_dual}）}：两阶段配对势能塑形（PDS-PBRS）+ 算法 2（Coupled Dual-TD）；
+  \item \textbf{方法 3（\texttt{asym\_coupled\_dual}）}：非对称风险敏感 $r_{\mathrm{sto}}$ + 算法 2（Coupled Dual-TD）。
+\end{enumerate}
+
+% =====================================================================
+\section{方案 1A：两阶段配对势能塑形（PDS-PBRS）}
+% =====================================================================
+
+\subsection{2048 棋盘偏好势函数 $\Phi(\cdot)$}
+在 2048 中，决策前状态 $\mathcal{S}$ 与后决策状态 $\mathcal{S}'$ 同为 $4\times 4$ 棋盘，可共享同一势函数 $\Phi: \mathcal{S}\cup\mathcal{S}' \to \mathbb{R}$。记第 $i\in\{0,\dots,15\}$ 格的指数为 $e_i \in \{0,1,\dots,14\}$（$e_i=0$ 表示空格，$e_i\ge 1$ 表示数字 $2^{e_i}$），记 $\mathcal{E}$ 为 $4\times 4$ 网格中全部 24 条正交无向相邻边（12 条横向边 + 12 条纵向边）。
+
+为体现“数值相同或相近的格子希望靠在一起、避免大数与小数强行相邻”的领域直觉，定义非终局棋盘势函数：
+\begin{equation}\label{eq:phi-board}
+\Phi_{\mathrm{board}}(x)
+\;=\;
+\sum_{\substack{(i,j)\in\mathcal{E}\\ e_i>0,\; e_j>0}}
+\Big[\,
+w_{\mathrm{eq}}\,\mathbb{I}(e_i = e_j)
+\;+\;
+w_{\mathrm{near}}\,\mathbb{I}(|e_i - e_j| = 1)
+\;-\;
+w_{\mathrm{diff}}\,|e_i - e_j|
+\,\Big].
+\end{equation}
+默认推荐权重：$w_{\mathrm{eq}} = 2.0$，$w_{\mathrm{near}} = 1.0$，$w_{\mathrm{diff}} = 0.5$，全局缩放系数 $\beta = 1.0$：
+\begin{itemize}[leftmargin=2em,itemsep=1pt]
+  \item 相邻两格相等（$|e_i-e_j|=0$）：贡献 $+2.0$（鼓励可立即合并的邻接结构）；
+  \item 相邻两格相差一级（如 $2$ 与 $4$、$512$ 与 $1024$）：贡献 $1.0 - 0.5 = +0.5$（鼓励平滑递减）；
+  \item 相邻两格相差 $d \ge 2$ 级：贡献 $-0.5\,d$（惩罚大数被小数隔断）；
+  \item 任一端为空格的边贡献为 $0$。
+\end{itemize}
+由此 $\Phi_{\mathrm{board}}(x)$ 严格有界（对于 24 条边、$e_i\le 14$，有 $|\Phi_{\mathrm{board}}(x)| \le 168$）。
+
+\begin{warn}[终局势能约定（$\gamma=1$ 必须满足）]
+在 2048 终止任务（$\gamma = 1$）中，必须严格约定\textbf{所有终局状态 $s_{\mathrm{term}}$ 的势能为零}：
+\begin{equation}\label{eq:phi-term}
+\Phi(x) \;=\;
+\begin{cases}
+0, & x \text{ 为终局状态（无合法动作）},\\
+\Phi_{\mathrm{board}}(x), & \text{否则}.
+\end{cases}
+\end{equation}
+\end{warn}
+
+\subsection{为什么必须“两阶段配对”，而不能只改 $r_{\mathrm{sto}}$？}
+如果仅将 $r_{\mathrm{sto}}$ 设为 $\beta\Phi(s'')$，智能体会为了持续刷正奖励而故意拖延合并（Reward Hacking）。如果仅将 $r_{\mathrm{sto}}$ 设为单边差分 $\beta[\Phi(s'') - \Phi(s')]$ 而保持 $r_{\mathrm{det}} = r_{\mathrm{merge}}$ 不变，则整条轨迹的塑形累计和为：
+\[
+\sum_{t=0}^{T-1}\big[\Phi(s_{t+1}) - \Phi(s'_t)\big]
+\;=\;
+-\Phi(s'_0) + \Phi(s_T) + \sum_{t=1}^{T-1}\big[\Phi(s_t) - \Phi(s'_t)\big],
+\]
+它\textbf{并非伸缩求和}，反而会鼓励智能体在 $s_t \to s'_t$ 阶段把棋盘滑乱（使 $\Phi(s'_t) < \Phi(s_t)$）以赚取正向差值。
+
+因此，方案 1A 将单步势能差严格配对拆分到两阶段中：
+\begin{equation}\label{eq:pbrs-split}
+\boxed{\;
+\tilde{r}_{\mathrm{det}}(s,a) \;=\; r_{\mathrm{merge}}(s,a) + \beta\big[\Phi(f(s,a)) - \Phi(s)\big],
+\qquad
+\tilde{r}_{\mathrm{sto}}(s',s'') \;=\; \beta\big[\gamma\,\Phi(s'') - \Phi(s')\big].
+\;}
+\end{equation}
+
+\begin{thm}[两阶段配对 PBRS 的严格策略不变性]
+在 $\Phi(s_{\mathrm{term}})=0$ 约定下，记原 MDP 的最优价值为 $(V^*, U^*)$，塑形后 MDP（式 \eqref{eq:pbrs-split}）的最优价值为 $(\tilde{V}^*, \tilde{U}^*)$。则：
+\begin{equation}
+\tilde{V}^*(s) = V^*(s) - \beta\Phi(s),\qquad \tilde{U}^*(s') = U^*(s') - \beta\Phi(s').
+\end{equation}
+\textbf{验证：}将其代入塑形后的耦合 Bellman 方程：
+\begin{align*}
+\tilde{U}^*(s') &= U^*(s') - \beta\Phi(s')
+  = \E_{s''}\big[\gamma V^*(s'')\big] - \beta\Phi(s')
+  = \E_{s''}\big[\underbrace{\beta(\gamma\Phi(s'') - \Phi(s'))}_{\tilde{r}_{\mathrm{sto}}(s',s'')} + \gamma\tilde{V}^*(s'')\big],\\
+\tilde{V}^*(s) &= V^*(s) - \beta\Phi(s)
+  = \max_a\big[r_{\mathrm{merge}}(s,a) + U^*(f(s,a))\big] - \beta\Phi(s)\\
+  &= \max_a\big[\underbrace{r_{\mathrm{merge}}(s,a) + \beta(\Phi(f(s,a)) - \Phi(s))}_{\tilde{r}_{\mathrm{det}}(s,a)} + \tilde{U}^*(f(s,a))\big].
+\end{align*}
+因此在任意非终局状态 $s$，最优贪婪策略与原问题\textbf{完全一致}：
+\begin{equation}\label{eq:pbrs-policy}
+\arg\max_{a\in\mathcal{A}(s)}\big[\tilde{r}_{\mathrm{det}}(s,a) + \tilde{U}^*(f(s,a))\big]
+\;=\;
+\arg\max_{a\in\mathcal{A}(s)}\big[r_{\mathrm{merge}}(s,a) + \beta\Phi(f(s,a)) + \tilde{U}^*(f(s,a))\big]
+\;=\;
+\pi^*(s).
+\end{equation}
+\end{thm}
+
+\begin{warn}[测试/评估期必须带 $+\beta\Phi(f(s,a))$！]
+由于网络学到的是偏移后的 $\tilde{U}(s') \approx U^*(s') - \beta\Phi(s')$，因此在\textbf{评估与推理决策}时，必须使用：
+\[
+\textsc{Evaluate}(s,a) \;=\; r_{\mathrm{merge}}(s,a) + \beta\,\Phi(f(s,a)) + \tilde{U}(f(s,a))
+\]
+（注：$-\beta\Phi(s)$ 对所有动作 $a$ 相同，不影响 $\arg\max_a$；但在 Coupled Dual-TD 的更新 A 中计算 $q_{\max}$ 时\textbf{必须保留 $-\beta\Phi(s)$}，以保证 $\tilde{V}(s)$ 收敛到 $V^*(s)-\beta\Phi(s)$）。
+\end{warn}
+
+% ---------------------------------------------------------------------
+\subsection{方法 1：\texttt{pbrs\_td\_afterstate}（PDS-PBRS + 算法 1）}
+仅维护 1 套 n-tuple 权重表 $\tilde{U}(s')$。将式 \eqref{eq:pbrs-split} 代入算法 1（Post-Decision TD），更新公式为（2048 中 $\gamma=1$）：
+\begin{align}
+\tilde{r}_{\mathrm{det}}(s,a) &= r_{\mathrm{merge}}(s,a) + \beta\big[\Phi(f(s,a)) - \Phi(s)\big],\\
+\tilde{r}_{\mathrm{sto}}(s',s'') &= \beta\big[\gamma\,\Phi(s'') - \Phi(s')\big],\\
+y &= \tilde{r}_{\mathrm{sto}}(s',s'') +
+\begin{cases}
+0, & s'' \text{ 为终局},\\
+\gamma \max_{a'\in\mathcal{A}(s'')}\big[\tilde{r}_{\mathrm{det}}(s'',a') + \tilde{U}(f(s'',a'))\big], & \text{否则},
+\end{cases}\\
+\tilde{U}(s') &\leftarrow \tilde{U}(s') + \alpha\,\big[\,y - \tilde{U}(s')\,\big].
+\end{align}
+
+\begin{flow}[方法 1（\texttt{pbrs\_td\_afterstate}）的数据流动]
+\begin{center}
+\begin{tikzpicture}[node distance=0.95cm]
+  \node[box] (s) {$s$\\\footnotesize 算 $\Phi(s)$};
+  \node[hbox,right=1.55cm of s] (sp) {$s'=f(s,a)$\\\footnotesize \textbf{待更新} $\tilde{U}(s')$\\\footnotesize 算 $\Phi(s')$};
+  \node[rbox,right=1.75cm of sp] (spp) {$s''$\\\footnotesize $\tilde{r}_{\mathrm{sto}}=\beta[\gamma\Phi(s'')-\Phi(s')]$};
+  \node[hbox,right=1.45cm of spp] (spn) {$v_{\mathrm{next}}$\\\footnotesize $\max_{a'}[\tilde{r}_{\mathrm{det}}+\tilde{U}(s'_{\mathrm{next}})]$};
+
+  \draw[flowarr] (s) -- node[num,above=2pt]{1} node[lbl,below]{选 $a$，$\tilde{r}_{\mathrm{det}}$} (sp);
+  \draw[stoarr] (sp) -- node[num,above=2pt]{2} node[lbl,below,text=crimson]{未知 $P$} (spp);
+  \draw[flowarr] (spp) -- node[num,above=2pt]{3} node[lbl,below]{规则 $f$} (spn);
+  \draw[updarr] (spn.south) to[bend left=16] node[lbl,below]{\stp{4}\ 目标 $y=\tilde{r}_{\mathrm{sto}}+\gamma v_{\mathrm{next}}$ 写回 $\tilde{U}(s')$} (sp.south);
+\end{tikzpicture}
+\end{center}
+\end{flow}
+
+\begin{algorithm}[H]
+\caption{方法 1：\texttt{pbrs\_td\_afterstate}（PDS-PBRS + Post-Decision TD）}
+\begin{algorithmic}[1]
+\Require 学习率 $\alpha$，折扣 $\gamma=1$，势能系数 $\beta$，势函数 $\Phi$（约定 $\Phi(\text{终局})=0$）
+\State 初始化 1 套 n-tuple 表 $\tilde{U}(s') \gets 0$
+\For{每一局（共 $500\,000$ 局）}
+  \State 初始化棋盘 $s$
+  \While{$s$ 非终局}
+    \State $\phi_s \gets \Phi_{\mathrm{board}}(s)$
+    \For{每个合法动作 $\tilde{a}\in\mathcal{A}(s)$}
+      \State $(s'_{\tilde{a}}, r_{\mathrm{merge}}) \gets f(s,\tilde{a})$；\quad $\tilde{r}_{\mathrm{det}}(\tilde{a}) \gets r_{\mathrm{merge}} + \beta(\Phi_{\mathrm{board}}(s'_{\tilde{a}}) - \phi_s)$
+      \State $Q_{\mathrm{cand}}(\tilde{a}) \gets \tilde{r}_{\mathrm{det}}(\tilde{a}) + \tilde{U}(s'_{\tilde{a}})$
+    \EndFor
+    \State 选贪婪动作 $a \gets \arg\max_{\tilde{a}} Q_{\mathrm{cand}}(\tilde{a})$；令 $s' \gets s'_a$，$\phi_{s'} \gets \Phi_{\mathrm{board}}(s')$
+    \State 环境随机出块得 $s'' \sim P(\cdot\mid s')$
+    \If{$s''$ 为终局}
+      \State $\tilde{r}_{\mathrm{sto}} \gets \beta(0 - \phi_{s'})$；\quad $y \gets \tilde{r}_{\mathrm{sto}}$
+    \Else
+      \State $\phi_{s''} \gets \Phi_{\mathrm{board}}(s'')$；\quad $\tilde{r}_{\mathrm{sto}} \gets \beta(\gamma\phi_{s''} - \phi_{s'})$
+      \State $v_{\mathrm{next}} \gets \max_{a'\in\mathcal{A}(s'')}\big[r_{\mathrm{merge}}(s'',a') + \beta(\Phi_{\mathrm{board}}(f(s'',a')) - \phi_{s''}) + \tilde{U}(f(s'',a'))\big]$
+      \State $y \gets \tilde{r}_{\mathrm{sto}} + \gamma v_{\mathrm{next}}$
+    \EndIf
+    \State $\tilde{U}(s') \gets \tilde{U}(s') + \alpha\,[y - \tilde{U}(s')]$
+    \State $s \gets s''$
+  \EndWhile
+\EndFor
+\end{algorithmic}
+\end{algorithm}
+
+% ---------------------------------------------------------------------
+\subsection{方法 2：\texttt{pbrs\_coupled\_dual}（PDS-PBRS + 算法 2）}
+维护 2 套独立同构的 n-tuple 权重表 $\tilde{V}(s)$ 与 $\tilde{U}(s')$（约定 $\tilde{V}(\text{终局})=0$）。在同一步内执行两次配对更新：
+\begin{align}
+q_{\max} &= \max_{\tilde{a}\in\mathcal{A}(s)}\Big[\,r_{\mathrm{merge}}(s,\tilde{a}) + \beta\big(\Phi(f(s,\tilde{a})) - \Phi(s)\big) + \tilde{U}(f(s,\tilde{a}))\,\Big],\\
+\text{\textbf{更新 A：}}\quad \tilde{V}(s) &\leftarrow \tilde{V}(s) + \alpha_V\big[\,q_{\max} - \tilde{V}(s)\,\big],\\
+\text{\textbf{更新 B：}}\quad \tilde{U}(s') &\leftarrow \tilde{U}(s') + \alpha_U\big[\,\beta(\gamma\Phi(s'') - \Phi(s')) + \gamma\tilde{V}(s'') - \tilde{U}(s')\,\big],
+\end{align}
+其中若 $s''$ 为终局，则 $\Phi(s'')=0$ 且 $\tilde{V}(s'')=0$。
+
+\begin{flow}[方法 2（\texttt{pbrs\_coupled\_dual}）的数据流动]
+\begin{center}
+\begin{tikzpicture}[node distance=1.0cm]
+  \node[box,minimum width=2.2cm] (s) {$s$\\\footnotesize \textbf{更新 A：}$\tilde{V}(s)$};
+  \node[hbox,minimum width=2.6cm,right=2.1cm of s] (sp) {$s'=f(s,a)$\\\footnotesize \textbf{更新 B：}$\tilde{U}(s')$};
+  \node[rbox,minimum width=2.7cm,right=2.1cm of sp] (spp) {$s''$（只查 1 次 $\tilde{V}(s'')$）\\\footnotesize $\tilde{r}_{\mathrm{sto}}=\beta[\gamma\Phi(s'')-\Phi(s')]$};
+
+  \draw[flowarr] (s) -- node[num,above=2pt]{1} node[lbl,below]{算 $q_{\max}$，选 $a$} (sp);
+  \draw[stoarr]  (sp) -- node[num,above=2pt]{3} node[lbl,below,text=crimson]{未知 $P$ 采样} (spp);
+
+  \draw[updteal] (sp.north) to[bend right=20] node[lbl,above,text=teal]{\stp{2}\ $q_{\max}=\max_{\tilde{a}}[\tilde{r}_{\mathrm{det}}+\tilde{U}(s'_{\tilde{a}})]$ 写回 $\tilde{V}(s)$} (s.north);
+  \draw[updarr]  (spp.south) to[bend left=20] node[lbl,below]{\stp{4}\ $\tilde{r}_{\mathrm{sto}}+\gamma\tilde{V}(s'')$ 写回 $\tilde{U}(s')$（无内层 $\max$）} (sp.south);
+\end{tikzpicture}
+\end{center}
+\end{flow}
+
+\begin{algorithm}[H]
+\caption{方法 2：\texttt{pbrs\_coupled\_dual}（PDS-PBRS + Coupled Dual-TD）}
+\begin{algorithmic}[1]
+\Require 学习率 $\alpha_V,\alpha_U$，折扣 $\gamma=1$，势能系数 $\beta$，势函数 $\Phi$（$\Phi(\text{终局})=0$）
+\State 初始化 2 套独立 n-tuple 表 $\tilde{V}(s)\gets 0$，$\tilde{U}(s')\gets 0$
+\For{每一局（共 $500\,000$ 局）}
+  \State 初始化棋盘 $s$
+  \While{$s$ 非终局}
+    \State $\phi_s \gets \Phi_{\mathrm{board}}(s)$
+    \For{每个合法动作 $\tilde{a}\in\mathcal{A}(s)$}
+      \State $(s'_{\tilde{a}}, r_{\mathrm{merge}}) \gets f(s,\tilde{a})$；\quad $\tilde{r}_{\mathrm{det}}(\tilde{a}) \gets r_{\mathrm{merge}} + \beta(\Phi_{\mathrm{board}}(s'_{\tilde{a}}) - \phi_s)$
+      \State $Q_{\mathrm{cand}}(\tilde{a}) \gets \tilde{r}_{\mathrm{det}}(\tilde{a}) + \tilde{U}(s'_{\tilde{a}})$
+    \EndFor
+    \State $q_{\max} \gets \max_{\tilde{a}} Q_{\mathrm{cand}}(\tilde{a})$；\quad $a \gets \arg\max_{\tilde{a}} Q_{\mathrm{cand}}(\tilde{a})$
+    \State $\tilde{V}(s) \gets \tilde{V}(s) + \alpha_V\,[q_{\max} - \tilde{V}(s)]$ \Comment{\stp{2} 更新 A，0 额外查表}
+    \State $s' \gets s'_a$；\quad $\phi_{s'} \gets \Phi_{\mathrm{board}}(s')$；\quad 环境随机出块得 $s'' \sim P(\cdot\mid s')$
+    \If{$s''$ 为终局}
+      \State $y_U \gets \beta(0 - \phi_{s'}) + 0$
+    \Else
+      \State $y_U \gets \beta(\gamma\Phi_{\mathrm{board}}(s'') - \phi_{s'}) + \gamma\tilde{V}(s'')$ \Comment{仅查 1 次 $\tilde{V}(s'')$}
+    \EndIf
+    \State $\tilde{U}(s') \gets \tilde{U}(s') + \alpha_U\,[y_U - \tilde{U}(s')]$ \Comment{\stp{4} 更新 B}
+    \State $s \gets s''$
+  \EndWhile
+\EndFor
+\end{algorithmic}
+\end{algorithm}
+
+% =====================================================================
+\section{方案 2A：非对称风险敏感 $r_{\mathrm{sto}}$ + Coupled Dual-TD}
+% =====================================================================
+
+\subsection{设计动机与理论分析：为什么需要非线性非对称项？}
+在通用 PDS-MDP 中，外生随机转移 $s'\to s''$ 带来的价值惊喜度（Stochastic TD Surprise）为：
+\begin{equation}\label{eq:delta-sto}
+\delta_{\mathrm{sto}}(s',s'') \;\triangleq\; \gamma V(s'') - U(s'),
+\end{equation}
+其中若 $s''$ 为终局，则 $V(s'') = 0$。
+
+若简单地令 $r_{\mathrm{sto}} = \lambda \delta_{\mathrm{sto}}$（纯线性），代入更新 B 会得到 $U(s') \leftarrow U(s') + \alpha_U(1+\lambda)\delta_{\mathrm{sto}}$，在数学上\textbf{退化为缩放学习率}，不改变风险偏好与不动点。
+
+为真正区分“容易触发高价值 $s''$ 的上尾机会”与“容易被坏出块击穿的下尾风险”，我们构造\textbf{非对称风险敏感外生奖励}：
+\begin{equation}\label{eq:rsto-asym}
+\boxed{\;
+r_{\mathrm{sto}}^{\mathrm{asym}}(s', s'')
+\;=\;
+\lambda_+ \max\big(0,\, \delta_{\mathrm{sto}}\big)
+\;-\;
+\lambda_- \max\big(0,\, -\delta_{\mathrm{sto}}\big),
+\qquad \lambda_+ \ge 0,\;\lambda_- \ge 0.
+\;}
+\end{equation}
+将其代入 Coupled Dual-TD 的更新 B（$y_U = r_{\mathrm{sto}}^{\mathrm{asym}} + \gamma V(s'')$），可得等价更新形式：
+\begin{equation}\label{eq:asym-update-b}
+U(s') \;\leftarrow\; U(s') + \alpha_U \cdot
+\begin{cases}
+(1 + \lambda_+)\,\delta_{\mathrm{sto}}, & \delta_{\mathrm{sto}} \ge 0,\\
+(1 + \lambda_-)\,\delta_{\mathrm{sto}}, & \delta_{\mathrm{sto}} < 0.
+\end{cases}
+\end{equation}
+
+\begin{thm}[Expectile 风险敏感不动点解释]
+在式 \eqref{eq:asym-update-b} 的稳态条件 $\E_{s''\sim P(\cdot\mid s')}[y_U - U^*(s')] = 0$ 下，有：
+\[
+(1 + \lambda_+)\,\E\big[\max(0,\, \gamma V(s'') - U^*(s'))\big]
+\;=\;
+(1 + \lambda_-)\,\E\big[\max(0,\, U^*(s') - \gamma V(s''))\big].
+\]
+这恰好是随机变量 $\gamma V(s'')$ 的 \textbf{$\tau$-Expectile（期望分位数）}，其中
+\begin{equation}
+\tau \;=\; \frac{1 + \lambda_+}{(1 + \lambda_+) + (1 + \lambda_-)} \in (0,1).
+\end{equation}
+\begin{itemize}[leftmargin=2em,itemsep=1pt]
+  \item $\lambda_+ = \lambda_-$（$\tau = 0.5$）：退化为标准期望（标准 Coupled Dual-TD）；
+  \item $\lambda_- > \lambda_+$（$\tau < 0.5$，\textbf{风险厌恶型}）：对负面随机出块（$\delta_{\mathrm{sto}} < 0$）施加更重惩罚，促使智能体避开容易被坏出块致命的脆弱 afterstate，提升存活率与胜率；
+  \item $\lambda_+ > \lambda_-$（$\tau > 0.5$，\textbf{乐观冲高型}）：对正面随机出块（$\delta_{\mathrm{sto}} > 0$）施加更高权重，偏好容易引发高价值 $s''$ 的 afterstate。
+\end{itemize}
+\end{thm}
+
+\begin{idea}[与 Coupled Dual-TD 的天然契合：零领域知识 + 零额外查表]
+本方法不依赖任何 2048 棋盘启发式规则（完全通用），且在 Coupled Dual-TD 更新 B 中 $V(s'')$ 与 $U(s')$ 本就是现成算好的，计算 $\delta_{\mathrm{sto}}$ 与 $r_{\mathrm{sto}}^{\mathrm{asym}}$ \textbf{不增加任何额外查表次数}。本次实验默认选用温和风险厌恶配置 $\lambda_+ = 0.0,\ \lambda_- = 0.15$（对应 $\tau \approx 0.465$），评估期直接使用标准 $\textsc{Evaluate}(s,a) = r_{\mathrm{merge}}(s,a) + U(f(s,a))$。
+\end{idea}
+
+% ---------------------------------------------------------------------
+\subsection{方法 3：\texttt{asym\_coupled\_dual}（非对称 $r_{\mathrm{sto}}$ + 算法 2）}
+
+\begin{flow}[方法 3（\texttt{asym\_coupled\_dual}）的数据流动]
+\begin{center}
+\begin{tikzpicture}[node distance=1.0cm]
+  \node[box,minimum width=2.2cm] (s) {$s$\\\footnotesize \textbf{更新 A：}$V(s)$};
+  \node[hbox,minimum width=2.6cm,right=2.1cm of s] (sp) {$s'=f(s,a)$\\\footnotesize \textbf{更新 B：}$U(s')$};
+  \node[rbox,minimum width=2.9cm,right=2.0cm of sp] (spp) {$s''$（只查 1 次 $V(s'')$）\\\footnotesize $\delta_{\mathrm{sto}}=\gamma V(s'')-U(s')$\\\footnotesize 算 $r_{\mathrm{sto}}^{\mathrm{asym}}(\delta_{\mathrm{sto}})$};
+
+  \draw[flowarr] (s) -- node[num,above=2pt]{1} node[lbl,below]{算 $q_{\max}$，选 $a$} (sp);
+  \draw[stoarr]  (sp) -- node[num,above=2pt]{3} node[lbl,below,text=crimson]{未知 $P$ 采样} (spp);
+
+  \draw[updteal] (sp.north) to[bend right=20] node[lbl,above,text=teal]{\stp{2}\ $q_{\max}=\max_{\tilde{a}}[r_{\mathrm{merge}}+U(s'_{\tilde{a}})]$ 写回 $V(s)$} (s.north);
+  \draw[updarr]  (spp.south) to[bend left=20] node[lbl,below]{\stp{4}\ $r_{\mathrm{sto}}^{\mathrm{asym}}+\gamma V(s'')$ 写回 $U(s')$（0 额外查表）} (sp.south);
+\end{tikzpicture}
+\end{center}
+\end{flow}
+
+\begin{algorithm}[H]
+\caption{方法 3：\texttt{asym\_coupled\_dual}（非对称风险敏感 $r_{\mathrm{sto}}$ + Coupled Dual-TD）}
+\begin{algorithmic}[1]
+\Require 学习率 $\alpha_V,\alpha_U$，折扣 $\gamma=1$，非对称系数 $\lambda_+,\lambda_-\ge 0$（默认 $\lambda_+=0.0,\ \lambda_-=0.15$）
+\State 初始化 2 套独立 n-tuple 表 $V(s)\gets 0$，$U(s')\gets 0$
+\For{每一局（共 $500\,000$ 局）}
+  \State 初始化棋盘 $s$
+  \While{$s$ 非终局}
+    \For{每个合法动作 $\tilde{a}\in\mathcal{A}(s)$}
+      \State $(s'_{\tilde{a}}, r_{\mathrm{merge}}) \gets f(s,\tilde{a})$；\quad $Q_{\mathrm{cand}}(\tilde{a}) \gets r_{\mathrm{merge}} + U(s'_{\tilde{a}})$
+    \EndFor
+    \State $q_{\max} \gets \max_{\tilde{a}} Q_{\mathrm{cand}}(\tilde{a})$；\quad $a \gets \arg\max_{\tilde{a}} Q_{\mathrm{cand}}(\tilde{a})$
+    \State $V(s) \gets V(s) + \alpha_V\,[q_{\max} - V(s)]$ \Comment{\stp{2} 更新 A}
+    \State $s' \gets s'_a$；\quad 环境随机出块得 $s'' \sim P(\cdot\mid s')$
+    \State $v_{\mathrm{next}} \gets 0$（若 $s''$ 终局），否则 $V(s'')$ \Comment{仅查 1 次 $V$ 表}
+    \State $\delta_{\mathrm{sto}} \gets \gamma v_{\mathrm{next}} - U(s')$
+    \State $r_{\mathrm{sto}} \gets \lambda_+\max(0,\delta_{\mathrm{sto}}) - \lambda_-\max(0,-\delta_{\mathrm{sto}})$
+    \State $U(s') \gets U(s') + \alpha_U\,[r_{\mathrm{sto}} + \gamma v_{\mathrm{next}} - U(s')]$ \Comment{\stp{4} 更新 B}
+    \State $s \gets s''$
+  \EndWhile
+\EndFor
+\end{algorithmic}
+\end{algorithm}
+
+% =====================================================================
+\section{三种新方法机制总览}
+% =====================================================================
+
+\begin{table}[H]
+\centering
+\caption{三种 \texttt{stochastic\_reward} 新方法的核心机制对比（均采用 17$\times$4-tuple、$\gamma=1$、$\varepsilon=0$、$500\,000$ 局单次训练）}
+\small
+\begin{tabular}{@{}p{2.7cm}p{4.1cm}p{4.1cm}p{4.1cm}@{}}
+\toprule
+对比维度 & 方法 1：\texttt{pbrs\_td\_afterstate} & 方法 2：\texttt{pbrs\_coupled\_dual} & 方法 3：\texttt{asym\_coupled\_dual} \\
+\midrule
+基础框架 & 算法 1（Post-Decision TD） & 算法 2（Coupled Dual-TD） & 算法 2（Coupled Dual-TD） \\
+权重表数量 & 1 套（$\tilde{U}$） & 2 套（$\tilde{V},\tilde{U}$） & 2 套（$V,U$） \\
+$r_{\mathrm{det}}(s,a)$ & $r_{\mathrm{merge}} + \beta[\Phi(s')-\Phi(s)]$ & $r_{\mathrm{merge}} + \beta[\Phi(s')-\Phi(s)]$ & $r_{\mathrm{merge}}$ \\
+$r_{\mathrm{sto}}(s',s'')$ & $\beta[\gamma\Phi(s'')-\Phi(s')]$ & $\beta[\gamma\Phi(s'')-\Phi(s')]$ & $\lambda_+\delta_{\mathrm{sto}}^+ - \lambda_-\delta_{\mathrm{sto}}^-$ \\
+依赖领域知识？ & 是（棋盘平滑势函数 $\Phi$） & 是（棋盘平滑势函数 $\Phi$） & \textbf{否（完全通用）} \\
+严格保持原 $\pi^*$？ & \textbf{是}（$\Phi(s_{\mathrm{term}})=0$） & \textbf{是}（$\Phi(s_{\mathrm{term}})=0$） & 否（Expectile 风险敏感解） \\
+评估期决策式 & $r_{\mathrm{merge}}+\beta\Phi(s')+\tilde{U}(s')$ & $r_{\mathrm{merge}}+\beta\Phi(s')+\tilde{U}(s')$ & $r_{\mathrm{merge}}+U(s')$ \\
+单步查表次数 & 决策 4 + 学习 4 = 8 次 & 决策 4 + 学习 1 = 5 次 & 决策 4 + 学习 1 = 5 次 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\end{document}

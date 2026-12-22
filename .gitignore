@@ -58,6 +58,9 @@ docs/**
 !docs/figures/.gitkeep
 docs/figures/*
 !docs/figures/*.pdf
+!docs/stochastic_reward/
+!docs/stochastic_reward/doc.pdf
+!docs/stochastic_reward/doc.tex
 
 # LaTeX intermediate files (only .tex/.pdf are tracked)
 *.aux
@@ -116,3 +119,7 @@ outputs/reports/post_decision/*
 
 # agent-space
 agent-space/
+
+!outputs/reports/stochastic_reward/
+outputs/reports/stochastic_reward/*
+!outputs/reports/stochastic_reward/report.md
