@@ -1,0 +1,1006 @@
+\documentclass[aspectratio=169,10pt,UTF8]{ctexbeamer}
+
+% ---------- lecture-style canvas ----------
+\usetheme{default}
+\usefonttheme{professionalfonts}
+\usepackage{amsmath,amssymb,bm,mathtools}
+\usepackage{booktabs,array}
+\usepackage{colortbl}
+\usepackage{enumitem}
+\usepackage{graphicx}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,calc,fit,backgrounds}
+\usepackage[most]{tcolorbox}
+\renewcommand{\familydefault}{\ttdefault}
+\setmainfont{IBMPlexMono-Regular.otf}[
+  Path=/usr/local/texlive/2024/texmf-dist/fonts/opentype/ibm/plex/,
+  BoldFont=IBMPlexMono-SemiBold.otf,
+  ItalicFont=IBMPlexMono-Italic.otf,
+  BoldItalicFont=IBMPlexMono-SemiBoldItalic.otf,
+  Scale=0.88
+]
+\setsansfont{IBMPlexMono-Regular.otf}[
+  Path=/usr/local/texlive/2024/texmf-dist/fonts/opentype/ibm/plex/,
+  BoldFont=IBMPlexMono-SemiBold.otf,
+  ItalicFont=IBMPlexMono-Italic.otf,
+  BoldItalicFont=IBMPlexMono-SemiBoldItalic.otf,
+  Scale=0.88
+]
+\setmonofont{IBMPlexMono-Regular.otf}[
+  Path=/usr/local/texlive/2024/texmf-dist/fonts/opentype/ibm/plex/,
+  BoldFont=IBMPlexMono-SemiBold.otf,
+  ItalicFont=IBMPlexMono-Italic.otf,
+  BoldItalicFont=IBMPlexMono-SemiBoldItalic.otf,
+  Scale=0.88
+]
+\setCJKmainfont{Hiragino Sans GB}[BoldFont=Hiragino Sans GB W6]
+\setCJKsansfont{Hiragino Sans GB}[BoldFont=Hiragino Sans GB W6]
+\setCJKmonofont{Hiragino Sans GB}[BoldFont=Hiragino Sans GB W6]
+\graphicspath{{../agent-space/final/figures/}}
+
+\definecolor{fudanred}{HTML}{D03438}
+\definecolor{headblue}{HTML}{EEF3F8}
+\definecolor{navy}{HTML}{1B3252}
+\definecolor{teal}{HTML}{0E7C74}
+\definecolor{amber}{HTML}{D97706}
+\definecolor{crimson}{HTML}{C2254C}
+\definecolor{soft}{HTML}{F4F7FA}
+\definecolor{tempty}{HTML}{D5C9BC}
+\definecolor{tbg}{HTML}{C2B6A9}
+\definecolor{ttwo}{HTML}{F2E9DF}
+\definecolor{tfour}{HTML}{F0E4CE}
+\definecolor{teight}{HTML}{F4B985}
+\definecolor{tbig}{HTML}{F69F71}
+
+\setbeamercolor{normal text}{fg=navy!92!black,bg=white}
+\setbeamercolor{structure}{fg=fudanred}
+\setbeamercolor{frametitle}{fg=navy,bg=headblue}
+\setbeamercolor{footline}{fg=navy!55,bg=white}
+\setbeamercolor{section in toc}{fg=navy}
+\setbeamerfont{frametitle}{size=\fontsize{14}{16},series=\bfseries}
+\setbeamerfont{footline}{size=\fontsize{6.5}{8}}
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{itemize item}{\textcolor{fudanred}{\raisebox{0.12em}{\scriptsize$\bullet$}}}
+\setbeamertemplate{itemize subitem}{\textcolor{teal}{--}}
+\setbeamertemplate{enumerate item}{\textcolor{fudanred}{\bfseries\insertenumlabel.}}
+\setbeamersize{text margin left=0.58cm,text margin right=0.58cm}
+
+\setbeamertemplate{frametitle}{%
+  \begin{beamercolorbox}[wd=\paperwidth,ht=0.84cm,dp=0.20cm,leftskip=0.48cm,rightskip=0.42cm]{frametitle}
+    \usebeamerfont{frametitle}%
+    \tikz[baseline=-0.10cm]\fill[fudanred,rounded corners=1.2pt] (0,-0.08cm) rectangle (0.09cm,0.38cm);%
+    \hspace{0.20cm}\insertframetitle
+    \ifx\insertframesubtitle\empty\else{\usebeamerfont{framesubtitle}\hspace{0.5em}\small\insertframesubtitle}\fi
+  \end{beamercolorbox}%
+  \vspace*{-0.12cm}%
+  {\color{navy!10}\hrule height 0.6pt}}
+\setbeamertemplate{footline}{%
+  \begin{beamercolorbox}[wd=\paperwidth,ht=0.22cm,dp=0.14cm,leftskip=0.58cm,rightskip=0.48cm]{footline}
+    \usebeamerfont{footline}RL-2048Game\hspace{0.6em}\textcolor{fudanred}{/}\hspace{0.6em}Post-Decision-State TD
+    \hfill\insertframenumber\,/\,\inserttotalframenumber
+  \end{beamercolorbox}}
+
+% ---------- boxes (softer & rounder) ----------
+\newtcolorbox{idea}[1][核心直觉]{enhanced,breakable,colback=teal!5,colframe=teal!42,
+  colbacktitle=teal!88!navy,coltitle=white,
+  fonttitle=\bfseries,title=#1,arc=3.2mm,outer arc=3.2mm,boxrule=0.6pt,
+  left=2.6mm,right=2.6mm,top=1.6mm,bottom=1.6mm,toptitle=1.2mm,bottomtitle=1.1mm,
+  drop fuzzy shadow=teal!12,before skip=3pt,after skip=3pt}
+\newtcolorbox{warn}[1][初学者易错]{enhanced,breakable,colback=crimson!4,colframe=crimson!42,
+  colbacktitle=crimson!88!navy,coltitle=white,
+  fonttitle=\bfseries,title=#1,arc=3.2mm,outer arc=3.2mm,boxrule=0.6pt,
+  left=2.6mm,right=2.6mm,top=1.6mm,bottom=1.6mm,toptitle=1.2mm,bottomtitle=1.1mm,
+  drop fuzzy shadow=crimson!12,before skip=3pt,after skip=3pt}
+\newtcolorbox{flow}[1][数据流动（按时间顺序）]{enhanced,breakable,colback=navy!2.5,colframe=navy!28,
+  colbacktitle=navy!90!teal,coltitle=white,
+  fonttitle=\bfseries,title=#1,arc=3.2mm,outer arc=3.2mm,boxrule=0.6pt,
+  left=2.6mm,right=2.6mm,top=1.6mm,bottom=1.6mm,toptitle=1.2mm,bottomtitle=1.1mm,
+  drop fuzzy shadow=navy!10,before skip=2pt,after skip=2pt}
+\newtcolorbox{thm}[1][算子性质]{enhanced,breakable,colback=amber!5,colframe=amber!50,
+  colbacktitle=amber!92!brown,coltitle=white,
+  fonttitle=\bfseries,title={#1},arc=3.2mm,outer arc=3.2mm,boxrule=0.6pt,
+  left=2.6mm,right=2.6mm,top=1.6mm,bottom=1.6mm,toptitle=1.2mm,bottomtitle=1.1mm,
+  drop fuzzy shadow=amber!14,before skip=3pt,after skip=3pt}
+
+\newcommand{\stp}[1]{\tikz[baseline=(c.base)]\node[circle,fill=amber!92!orange,text=white,font=\fontsize{6}{6}\bfseries,inner sep=1.1pt,minimum size=11.5pt](c){#1};}
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\Takeaway}[1]{\vfill\begin{tcolorbox}[enhanced,colback=headblue!80,colframe=navy!14,arc=3mm,outer arc=3mm,boxrule=0.5pt,left=3mm,right=3mm,top=1.8mm,bottom=1.8mm,before skip=2pt,after skip=1pt]\centering\small\textbf{\textcolor{fudanred}{TAKEAWAY}}\hspace{0.55em}#1\end{tcolorbox}}
+\setbeamercolor{block body}{fg=navy,bg=headblue!75}
+\setlist{nosep,leftmargin=1.5em}
+\setlength{\abovedisplayskip}{4pt}
+\setlength{\belowdisplayskip}{4pt}
+\setlength{\abovedisplayshortskip}{2pt}
+\setlength{\belowdisplayshortskip}{2pt}
+
+% ---------- 2048 board macro (softer corners) ----------
+\def\ts{0.46}
+\newcommand{\board}[3]{%
+  \begin{scope}[shift={#1}]
+    \fill[tbg,rounded corners=4pt] (-0.06,0.06) rectangle (4*\ts+0.06,-4*\ts-0.06);
+    \foreach \v [count=\i from 0] in {#2} {
+      \pgfmathtruncatemacro{\row}{floor(\i/4)}
+      \pgfmathtruncatemacro{\col}{mod(\i,4)}
+      \ifnum\v=0 \def\tc{tempty}\else\ifnum\v=2 \def\tc{ttwo}\else\ifnum\v=4 \def\tc{tfour}\else\ifnum\v=8 \def\tc{teight}\else\def\tc{tbig}\fi\fi\fi\fi
+      \ifnum\i=#3
+        \node[fill=\tc,draw=crimson,line width=1.1pt,minimum size=\ts cm-2.4pt,inner sep=0pt,rounded corners=2.4pt,font=\scriptsize\bfseries]
+          at (\col*\ts+\ts/2,-\row*\ts-\ts/2) {\ifnum\v>0 \v\fi};
+      \else
+        \node[fill=\tc,minimum size=\ts cm-2pt,inner sep=0pt,rounded corners=2.4pt,font=\scriptsize\bfseries,text=black!75]
+          at (\col*\ts+\ts/2,-\row*\ts-\ts/2) {\ifnum\v>0 \v\fi};
+      \fi
+    }
+  \end{scope}}
+
+\tikzset{
+  box/.style={draw=navy!45,rounded corners=6pt,fill=white,align=center,minimum height=1.05cm,minimum width=1.55cm,font=\small,line width=0.7pt},
+  hbox/.style={box,draw=teal!60,fill=teal!6},
+  ubox/.style={box,draw=amber!70,fill=amber!8,minimum width=2cm},
+  flowarr/.style={-{Stealth[length=2.3mm,round]},line width=0.85pt,navy!82,line cap=round},
+  updarr/.style={-{Stealth[length=2.3mm,round]},line width=1.05pt,amber!95!orange,dashed,line cap=round},
+  num/.style={circle,fill=amber!92!orange,text=white,font=\fontsize{6}{6}\bfseries,inner sep=1.1pt,minimum size=11.5pt},
+  lbl/.style={font=\footnotesize,align=center,text=navy}
+}
+\tikzset{
+  rbox/.style={box,draw=crimson!55,fill=crimson!5},
+  stoarr/.style={-{Stealth[length=2.2mm,round]},line width=0.85pt,crimson!88,densely dashed,line cap=round},
+  updteal/.style={-{Stealth[length=2.2mm,round]},line width=1.0pt,teal!88,dashed,line cap=round},
+}
+
+% ---------- reusable title / section pages (softer geometry) ----------
+\newcommand{\SectionPage}[3]{%
+  \begin{frame}[plain]
+    \begin{tikzpicture}[remember picture,overlay]
+      \fill[headblue] (current page.north east) rectangle ([xshift=-4.0cm]current page.south east);
+      \fill[headblue!55,rounded corners=18pt] ([xshift=-4.2cm,yshift=-0.8cm]current page.north east) -- ([xshift=-7.2cm,yshift=0.3cm]current page.north east) -- ([xshift=-4.2cm,yshift=-0.3cm]current page.south east) -- cycle;
+      \fill[fudanred,rounded corners=2.2pt] ([yshift=-0.45cm]current page.north west) rectangle ([xshift=4.2cm,yshift=-0.56cm]current page.north west);
+      \node[anchor=east,text=fudanred,font=\fontsize{86}{90}\bfseries,opacity=0.12] at ([xshift=-0.6cm,yshift=1.0cm]current page.east) {#1};
+    \end{tikzpicture}
+    \vspace*{2.0cm}\par
+    {\color{fudanred}\bfseries PART #1}\par\vspace{0.35cm}
+    {\color{navy}\fontsize{24}{30}\bfseries #2\par}\vspace{0.55cm}
+    {\large\color{black!62}#3\par}
+    \vfill
+    {\small\color{navy!55}RL-2048Game\hspace{0.8em}\textcolor{fudanred}{/}\hspace{0.8em}Final Project}\hspace{1cm}
+  \end{frame}}
+
+\newcommand{\BellmanPreMath}{%
+  V^*(s) = \underbrace{\max_{a\in\mathcal{A}(s)}\Big\{r_{\mathrm{det}}(s,a) +
+  \underbrace{\mathbb{E}_{s''\sim P(\cdot\mid f(s,a))}\big[r_{\mathrm{sto}}(f(s,a),s'') + \gamma V^*(s'')\big]}_{\text{内层：对未知分布 }P\text{ 求期望（不可计算！）}}\Big\}}_{\text{外层：选最优动作}}}
+\newcommand{\BellmanPostMath}{%
+  \boxed{U^*(s') = \mathbb{E}_{s''\sim P(\cdot\mid s')}\!\left[r_{\mathrm{sto}}(s',s'') + \gamma \max_{a'\in\mathcal{A}(s'')}\Big\{r_{\mathrm{det}}(s'',a') + U^*\big(f(s'',a')\big)\Big\}\right]}}
+
+\title{Post-Decision-State Temporal Difference}
+\subtitle{从 2048 复现到 PDS-TD 与 Coupled-Dual TD}
+\author{}
+\date{2026 Fall}
+
+\begin{document}
+
+% =====================================================================
+\begin{frame}[plain]
+  \begin{tikzpicture}[remember picture,overlay]
+    \fill[headblue] (current page.north east) rectangle ([xshift=-4.6cm]current page.south east);
+    \fill[headblue!55,rounded corners=20pt] ([xshift=-4.8cm,yshift=-0.6cm]current page.north east) -- ([xshift=-8.2cm,yshift=0.3cm]current page.north east) -- ([xshift=-4.8cm,yshift=-0.3cm]current page.south east) -- cycle;
+    \fill[fudanred,rounded corners=2.4pt] ([yshift=-0.50cm]current page.north west) rectangle ([xshift=5.0cm,yshift=-0.61cm]current page.north west);
+    \begin{scope}
+      \clip ([xshift=-4.6cm]current page.north east) rectangle (current page.south east);
+      \node[anchor=east,text=navy,opacity=0.05,font=\fontsize{88}{88}\bfseries] at ([xshift=-0.3cm,yshift=0.8cm]current page.east) {2048};
+    \end{scope}
+  \end{tikzpicture}
+  \vspace*{1.1cm}\par
+  {\color{navy}\fontsize{24}{30}\bfseries Post-Decision-State\\Temporal Difference\par}
+  \vspace{0.5cm}
+  {\large\color{fudanred}从 2048 复现到 PDS-TD 与 Coupled-Dual TD\par}
+  \vspace{1.15cm}
+  {\large RL-2048Game · Final Project\par}
+  \vspace{0.25cm}
+  {\color{black!60}Reinforcement Learning and Intelligent Decision-Making\par}
+  \vfill
+  {\small\color{navy!65}2026 Fall\par}\vspace{0.35cm}
+\end{frame}
+
+\begin{frame}[t]{从游戏现象到通用算法}
+  \vspace{0.15cm}
+  \begin{columns}[T,totalwidth=\textwidth]
+    \column{0.31\textwidth}
+    \begin{idea}[观察]
+      2048 的一步天然分成：\textbf{确定性滑动}与\textbf{随机出块}。
+    \end{idea}
+    \column{0.31\textwidth}
+    \begin{idea}[抽象]
+      学习后决策价值 $U(s')$，将未知随机性留在外层采样。
+    \end{idea}
+    \column{0.31\textwidth}
+    \begin{idea}[算法]
+      从单一 $U$ 到 $V,U$ 双价值：\textbf{减少学习阶段的查表成本}。
+    \end{idea}
+  \end{columns}
+  \vspace{0.45cm}
+  \begin{center}
+    \begin{tikzpicture}[node distance=0.25cm]
+      \node[box,minimum width=2.25cm] (a) {\textbf{01}\\RL 基础};
+      \node[box,right=of a,minimum width=2.25cm] (b) {\textbf{02}\\2048 复现};
+      \node[hbox,right=of b,minimum width=2.25cm] (c) {\textbf{03}\\PDS 理论};
+      \node[hbox,right=of c,minimum width=2.25cm] (d) {\textbf{04}\\两种算法};
+      \node[ubox,right=of d,minimum width=2.25cm] (e) {\textbf{05}\\回到 2048};
+      \draw[flowarr] (a)--(b); \draw[flowarr] (b)--(c); \draw[flowarr] (c)--(d); \draw[flowarr] (d)--(e);
+    \end{tikzpicture}
+  \end{center}
+  \Takeaway{把环境规则中已知的部分用起来，把未知的部分交给采样。}
+\end{frame}
+
+% =====================================================================
+\section{Reinforcement Learning Foundations}
+\SectionPage{01}{Reinforcement Learning Foundations}{Bellman · Temporal Difference · SARSA · Q-Learning}
+
+\begin{frame}[t]{Bellman：从回报到价值函数}
+  \small
+  \begin{columns}[T,totalwidth=\textwidth]
+    \column{0.43\textwidth}
+    \textbf{折扣回报}
+    \begin{align*}
+      G_t &= R_{t+1}+\gamma R_{t+2}+\gamma^2R_{t+3}+\cdots\\
+          &= R_{t+1}+\gamma G_{t+1}.
+    \end{align*}
+    \textbf{两类价值}
+    \begin{align*}
+      V^\pi(s)&=\E_\pi[G_t\mid S_t=s],\\
+      Q^\pi(s,a)&=\E_\pi[G_t\mid S_t=s,A_t=a].
+    \end{align*}
+    \column{0.53\textwidth}
+    \begin{idea}[Bellman expectation equation]
+      \begin{align*}
+        V^\pi(s)&=\E_\pi[R_{t+1}+\gamma V^\pi(S_{t+1})\mid S_t=s],\\
+        Q^\pi(s,a)&=\E_\pi[R_{t+1}+\gamma Q^\pi(S_{t+1},A_{t+1})\\
+        &\hspace{3.4cm}\mid S_t=s,A_t=a].
+      \end{align*}
+    \end{idea}
+    \begin{center}\large$V^\pi(s)=\E_{a\sim\pi(\cdot\mid s)}[Q^\pi(s,a)]$\end{center}
+  \end{columns}
+  \Takeaway{长期价值 = 一步奖励 + 折扣后的下一步价值。}
+\end{frame}
+
+\begin{frame}[t]{Bellman 最优方程：把“当前策略”换成“最优动作”}
+  \begin{idea}[Bellman optimality equation]
+    \begin{align*}
+      V^*(s)&=\max_a\E\left[R_{t+1}+\gamma V^*(S_{t+1})\mid S_t=s,A_t=a\right],\\[3pt]
+      Q^*(s,a)&=\E\left[R_{t+1}+\gamma\max_{a'}Q^*(S_{t+1},a')\mid S_t=s,A_t=a\right].
+    \end{align*}
+  \end{idea}
+  \vspace{0.2cm}
+  \begin{center}
+    \begin{tikzpicture}
+      \node[box,minimum width=3.0cm] (v) {状态价值 $V(s)$\\在状态上评估};
+      \node[hbox,minimum width=3.4cm,right=2.5cm of v] (q) {动作价值 $Q(s,a)$\\在动作上评估并控制};
+      \draw[flowarr] (v)--node[lbl,above]{加入动作选择} (q);
+    \end{tikzpicture}
+  \end{center}
+  \Takeaway{TD 用样本逼近 Bellman 备份；SARSA 与 Q-Learning 的差别在“下一步动作”。}
+\end{frame}
+
+\begin{frame}[t]{Temporal Difference · TD(0)}
+  \refstepcounter{equation}\label{eq:td0}
+  \footnotesize
+\begin{flow}[TD(0) 的数据流动（按时间顺序）]
+\begin{center}
+\begin{tikzpicture}[node distance=1.25cm]
+  \node[box] (s) {$S_t$\\\footnotesize 当前状态};
+  \node[box,right=of s] (a) {$A_t$\\\footnotesize 按策略 $\pi$};
+  \node[box,right=of a] (r) {$R_{t+1},S_{t+1}$\\\footnotesize 环境返回};
+  \node[ubox,right=1.6cm of r] (u) {更新\\$V(S_t)$};
+  \draw[flowarr] (s) -- node[num,above=1pt]{1} (a);
+  \draw[flowarr] (a) -- node[num,above=1pt]{2} (r);
+  \draw[flowarr] (r) -- node[num,above=1pt]{3} (u);
+  \draw[updarr] (u.south) to[bend left=18] node[lbl,below]{\stp{4}\ 写回表格中 $S_t$ 那一格} (s.south);
+\end{tikzpicture}
+\end{center}
+\stp{1} 在 $S_t$ 按策略选动作 $A_t$；
+\stp{2} 环境执行，返回 $R_{t+1}$ 与 $S_{t+1}$；
+\stp{3} 查表得 $V(S_t)$、$V(S_{t+1})$，算出 $\delta_t$；
+\stp{4} 用式 \eqref{eq:td0} 改写 $V(S_t)$，然后令 $S_t\leftarrow S_{t+1}$ 进入下一步。
+\end{flow}
+\end{frame}
+
+\begin{frame}[t]{SARSA · On-policy TD Control}
+  \scriptsize
+\begin{flow}[SARSA 的数据流动：五元组是怎样一个个产生的]
+\begin{center}
+\begin{tikzpicture}[node distance=0.95cm]
+  \node[box] (s) {$S_t$};
+  \node[box,right=of s] (a) {$A_t$};
+  \node[box,right=of a] (r) {$R_{t+1}$};
+  \node[box,right=of r] (s2) {$S_{t+1}$};
+  \node[hbox,right=of s2] (a2) {\textcolor{crimson}{$A_{t+1}$}};
+  \draw[flowarr] (s) -- node[num,above=1pt]{1} (a);
+  \draw[flowarr] (a) -- node[num,above=1pt]{2} (r);
+  \draw[flowarr] (r) -- node[num,above=1pt]{2} (s2);
+  \draw[flowarr] (s2) -- node[num,above=1pt]{3} (a2);
+  \node[ubox,below=1.1cm of r] (u) {\stp{4} \textbf{更新} $Q(S_t,A_t)$};
+  \draw[updarr] (a2.south) |- (u.east);
+  \draw[updarr] (r.south) -- (u.north);
+  \draw[updarr] (u.west) -| node[lbl,pos=0.25,below]{写回} (a.south);
+\end{tikzpicture}
+\end{center}
+\begin{enumerate}[leftmargin=2em,itemsep=1pt,label=\protect\stp{\arabic*}]
+  \item 在 $S_t$ 用 $\varepsilon$-贪婪选出 $A_t$（第一步之后，这个动作其实是上一轮已经选好的）；
+  \item 执行 $A_t$，环境给出 $R_{t+1}$ 和 $S_{t+1}$；
+  \item \textbf{先}在 $S_{t+1}$ 用\textbf{同一个} $\varepsilon$-贪婪策略选出 $A_{t+1}$（可能是随机探索动作！）；
+  \item 用 $R_{t+1}+\gamma Q(S_{t+1},A_{t+1})$ 作为目标，更新 $Q(S_t,A_t)$；
+  \item 把 $(S_{t+1},A_{t+1})$ 当作新的 $(S_t,A_t)$，回到第 2 步——\textbf{刚才用来算目标的 $A_{t+1}$ 必须真的执行}。
+\end{enumerate}
+\end{flow}
+\vspace{-3pt}
+\end{frame}
+
+\begin{frame}[t]{Q-Learning · Off-policy TD Control}
+  \scriptsize
+\begin{flow}[Q-Learning 的数据流动]
+\begin{center}
+\begin{tikzpicture}[node distance=0.95cm]
+  \node[box] (s) {$S_t$};
+  \node[box,right=of s] (a) {$A_t$};
+  \node[box,right=of a] (r) {$R_{t+1}$};
+  \node[box,right=of r] (s2) {$S_{t+1}$};
+  \node[hbox,right=of s2] (m) {\textcolor{crimson}{$\max_a Q(S_{t+1},a)$}\\\footnotesize 只查表，不执行};
+  \draw[flowarr] (s) -- node[num,above=1pt]{1} (a);
+  \draw[flowarr] (a) -- node[num,above=1pt]{2} (r);
+  \draw[flowarr] (r) -- node[num,above=1pt]{2} (s2);
+  \draw[flowarr] (s2) -- node[num,above=1pt]{3} (m);
+  \node[ubox,below=1.1cm of r] (u) {\stp{4} \textbf{更新} $Q(S_t,A_t)$};
+  \draw[updarr] (m.south) |- (u.east);
+  \draw[updarr] (r.south) -- (u.north);
+  \draw[updarr] (u.west) -| node[lbl,pos=0.25,below]{写回} (a.south);
+\end{tikzpicture}
+\end{center}
+\begin{enumerate}[leftmargin=2em,itemsep=1pt,label=\protect\stp{\arabic*}]
+  \item 在 $S_t$ 用 $\varepsilon$-贪婪选出 $A_t$；
+  \item 执行 $A_t$，得到 $R_{t+1},\,S_{t+1}$；
+  \item 在 $S_{t+1}$ \textbf{查表}取所有动作中最大的 $Q$ 值——这只是“想一想”，并不决定下一步做什么；
+  \item 更新 $Q(S_t,A_t)$；
+  \item 令 $S_t\leftarrow S_{t+1}$，\textbf{重新}用 $\varepsilon$-贪婪选下一步动作（可能和第 3 步的 $\arg\max$ 不同）。
+\end{enumerate}
+\end{flow}
+\vspace{-3pt}
+\end{frame}
+
+% =====================================================================
+\section{2048 Game Example}
+\SectionPage{02}{2048 Game Example}{复现 N-Tuple TD · 尝试 FC-CNN + TD-Afterstate}
+
+\begin{frame}[t]{2048：一步转移 = 确定性滑动 + 随机出块}
+  \small
+  \begin{center}
+  \begin{tikzpicture}
+    \board{(0,0)}{2,2,0,0, 4,0,0,0, 0,0,0,0, 0,0,0,0}{-1}
+    \board{(4.6,0)}{4,0,0,0, 4,0,0,0, 0,0,0,0, 0,0,0,0}{-1}
+    \board{(9.2,0)}{4,0,0,0, 4,0,0,0, 0,0,2,0, 0,0,0,0}{10}
+    \node[lbl,below] at (0.92,-1.95) {状态 $s$\\\footnotesize 智能体在这里做决策};
+    \node[lbl,below] at (5.52,-1.95) {afterstate $s'$\\\footnotesize 动作已生效，新块未出现};
+    \node[lbl,below] at (10.12,-1.95) {下一状态 $s''$\\\footnotesize 红框为随机新块};
+    \draw[flowarr] (2.05,-0.92) -- node[lbl,above]{动作 $a=$ 左}node[lbl,below]{\textbf{确定性}，$r=4$} (4.45,-0.92);
+    \draw[flowarr] (6.65,-0.92) -- node[lbl,above]{随机出块}node[lbl,below]{\textbf{不可控}} (9.05,-0.92);
+  \end{tikzpicture}
+  \end{center}
+  \vspace{-0.1cm}
+  \begin{columns}[T,totalwidth=\textwidth]
+    \column{0.48\textwidth}
+    \begin{idea}[规则]
+      4×4 棋盘；每次选择上、下、左、右。相同相邻数字合并，合并值即奖励。随后随机空格生成 2（90\%）或 4（10\%）；无法移动则终局。论文协议：$\gamma=1$，最大化整局总分。
+    \end{idea}
+    \column{0.48\textwidth}
+    \begin{idea}[N-tuple 价值建模]
+      将棋盘编码为局部数字组合，并在 17 个 4-tuple 上求和得到一次价值估计。先复现查表式 n-tuple，再以 FC-CNN 替换价值函数。
+    \end{idea}
+  \end{columns}
+\end{frame}
+
+\begin{frame}[t]{TD-State · 学习真实状态 $V(s)$}
+  \footnotesize
+\begin{flow}[TD-State 的数据流动（一步之内）]
+\begin{center}
+\begin{tikzpicture}[scale=0.92,every node/.style={transform shape}]
+  \board{(0,0)}{2,2,0,0, 4,0,0,0, 0,0,0,0, 0,0,0,0}{-1}
+  \board{(4.6,0)}{4,0,0,0, 4,0,0,0, 0,0,0,0, 0,0,0,0}{-1}
+  \board{(9.2,0)}{4,0,0,0, 4,0,0,0, 0,0,2,0, 0,0,0,0}{10}
+  \node[lbl,above] at (0.92,0.1) {\textbf{$s$（被更新）}};
+  \node[lbl,above] at (5.52,0.1) {$s'$（只是路过）};
+  \node[lbl,above] at (10.12,0.1) {$s''$};
+  \draw[flowarr] (2.05,-0.92) -- node[num,above=2pt]{2} node[lbl,below]{左，$r=4$} (4.45,-0.92);
+  \draw[flowarr] (6.65,-0.92) -- node[num,above=2pt]{3} node[lbl,below]{随机出块} (9.05,-0.92);
+  \draw[updarr] (10.12,-1.95) to[bend left=14] node[lbl,below]{\stp{4}\ 目标 $r+V(s'')$ 写回 $V(s)$} (0.92,-1.95);
+\end{tikzpicture}
+\end{center}
+\vspace{-4pt}
+\scriptsize
+\begin{enumerate}[leftmargin=2em,itemsep=2pt,label=\protect\stp{\arabic*}]
+  \item \textbf{决策（最贵的一步）}：对每个合法动作 $a$，先算出 $s'$ 与 $r$，再枚举 $s'$ 每个空格放 2 或 4 的所有 $s''$，按概率加权求 $\sum P\,V(s'')$，取得分最高的 $a$；
+  \item 执行动作：$s\xrightarrow{a}s'$，得到 $r$；
+  \item 环境随机出块：$s'\to s''$（真实发生的只有一种）；
+  \item 用 $r+V(s'')$ 作为目标更新 $V(s)$；然后 $s\leftarrow s''$。
+\end{enumerate}
+\end{flow}
+\end{frame}
+
+\begin{frame}[t]{TD-Afterstate · 学习滑完之后的 $V(s')$}
+  \footnotesize
+\begin{flow}[TD-Afterstate 的数据流动：需要“往前多看一步”]
+\begin{center}
+\begin{tikzpicture}[scale=0.88,every node/.style={transform shape}]
+  \board{(0,0)}{2,2,0,0, 4,0,0,0, 0,0,0,0, 0,0,0,0}{-1}
+  \board{(3.9,0)}{4,0,0,0, 4,0,0,0, 0,0,0,0, 0,0,0,0}{-1}
+  \board{(7.8,0)}{4,0,0,0, 4,0,0,0, 0,0,2,0, 0,0,0,0}{10}
+  \board{(11.7,0)}{8,0,2,0, 0,0,0,0, 0,0,0,0, 0,0,0,0}{-1}
+  \node[lbl,above] at (0.92,0.1) {$s$};
+  \node[lbl,above] at (4.82,0.1) {\textbf{$s'$（被更新）}};
+  \node[lbl,above] at (8.72,0.1) {$s''$};
+  \node[lbl,above] at (12.62,0.1) {$s'_{\text{next}}$};
+  \draw[flowarr] (2.0,-0.92) -- node[num,above=2pt]{1} node[lbl,below]{左，$r=4$} (3.8,-0.92);
+  \draw[flowarr] (5.9,-0.92) -- node[num,above=2pt]{2} node[lbl,below]{随机出块} (7.7,-0.92);
+  \draw[flowarr] (9.8,-0.92) -- node[num,above=2pt]{3} node[lbl,below,align=center]{贪婪选“上”\\$r_{\text{next}}=8$} (11.6,-0.92);
+  \draw[updarr] (12.62,-1.95) to[bend left=16] node[lbl,below]{\stp{4}\ 目标 $r_{\text{next}}+V(s'_{\text{next}})$ 写回 $V(s')$} (4.82,-1.95);
+\end{tikzpicture}
+\end{center}
+\vspace{-4pt}
+\scriptsize
+\begin{enumerate}[leftmargin=2em,itemsep=2pt,label=\protect\stp{\arabic*}]
+  \item 在 $s$ 对 4 个动作各算 $r+V(s')$，选最大者（这里是“左”），执行得到 $r=4$、afterstate $s'$；
+  \item 环境随机出块，得到 $s''$；
+  \item \textbf{在 $s''$ 上再做一次决策}：对 4 个动作算 $r+V(\cdot)$，选出 $a_{\text{next}}$（这里是“上”：两个 4 合并成 8，$r_{\text{next}}=8$），并用规则算出 $s'_{\text{next}}$——此时\textbf{并不需要真的执行}，只是“看一眼”；
+  \item 用 $r_{\text{next}}+V(s'_{\text{next}})$ 更新 $V(s')$。随后游戏引擎令 $s\leftarrow s''$，在下一轮真正执行同样的贪婪动作（同一个 $\arg\max$）。
+\end{enumerate}
+\end{flow}
+\end{frame}
+
+\begin{frame}[t]{复现结果：规则知识有效，Afterstate 更适合昂贵价值网络}
+  \vspace{-0.1cm}
+  \scriptsize
+  \begin{itemize}
+    \item \textbf{Q-Learning / TD-State / TD-Afterstate：}n-tuple 查表；Q-Learning 以 $Q(s,a)=V_a(s)$ 表示四个动作价值函数；每次训练 $500\,000$ 局；30 次独立训练，报告均值 $\pm$ 95\% CI 半宽。
+    \item \textbf{FC-CNN + TD-Afterstate：}训练 $500\,000$ 局，GPU 训练；表中时间为 CPU process time，未计 GPU 成本。
+  \end{itemize}
+  \vspace{0.08cm}
+  \begin{center}
+    \setlength{\tabcolsep}{5pt}
+    \begin{tabular}{@{}lccc@{}}
+      \toprule
+      Algorithm & Winning rate & Average total score & CPU time [s] \\
+      \midrule
+      Q-Learning & $0.4757 \pm 0.0065$ & $20\,394.8 \pm 154.8$ & $191.1 \pm 6.3$ \\
+      TD-State & $\mathbf{0.9426 \pm 0.0035}$ & $68\,708.8 \pm 986.8$ & $1\,937.5 \pm 139.4$ \\
+      TD-Afterstate & $0.9033 \pm 0.0077$ & $51\,282.7 \pm 633.1$ & $740.4 \pm 29.4$ \\
+      \rowcolor{headblue}FC-CNN+TD-Afterstate & $\mathbf{0.9630}$ & $\mathbf{174\,841.9}$ & $55\,748.0$ \\
+      \bottomrule
+    \end{tabular}
+  \end{center}
+  \vspace{0.1cm}
+  \begin{idea}[核心解读]
+    Q-Learning 未显式利用规则，表现最弱；TD-State 分数更高，但训练时间约为 Afterstate 的 2.6 倍；TD-Afterstate 将动作评估化为 $r+V(s')$，使 FC-CNN 达到 \textbf{96.3\% 胜率}。
+  \end{idea}
+\end{frame}
+
+\begin{frame}[t]{复现结果 · Winning Rate}
+  \begin{center}
+    \includegraphics[height=5.95cm]{winning_rate_vs_training_games.pdf}
+  \end{center}
+  \vspace{-0.15cm}
+  \centering\small 胜率随训练局数（$\times1000$）变化。\quad
+  \textcolor{teal}{\textbf{利用已知规则的两种 TD 方法显著优于 Q-Learning。}}
+\end{frame}
+
+\begin{frame}[t]{复现结果 · Average Total Score}
+  \begin{center}
+    \includegraphics[height=5.75cm]{mean_total_score_vs_training_games.pdf}
+  \end{center}
+  \vspace{-0.15cm}
+  \centering\small 平均总分随训练局数（$\times1000$）变化。\par
+  \vspace{0.1cm}
+  {\footnotesize\color{black!60}注：Double DQN 表现极差，因此提前中止；本项目暂未进一步研究其原因。}
+\end{frame}
+
+% =====================================================================
+\section{Post-Decision-State Temporal Difference}
+\SectionPage{03}{Post-Decision-State Temporal Difference}{核心：重排 $\max$ 与 $\mathbb{E}$，让未知随机性可采样}
+
+\begin{frame}[t]{从 Afterstate 到通用两阶段分解随机 MDP}
+  \begin{center}
+  \begin{tikzpicture}
+    \node[box,minimum width=2.25cm] (s) {决策前状态\\$s \in \mathcal{S}$};
+    \node[hbox,minimum width=2.55cm,right=3.45cm of s] (sp) {后决策状态\\$s' \in \mathcal{S}'$};
+    \node[box,minimum width=2.25cm,right=3.45cm of sp] (spp) {下一状态\\$s'' \in \mathcal{S}$};
+    \draw[flowarr] (s) -- node[lbl,above=2pt]{\textbf{阶段 1：确定性可控}}
+                          node[lbl,below=2pt]{$s'=f(s,a),\;r_{\mathrm{det}}$} (sp);
+    \draw[stoarr]  (sp) -- node[lbl,above=2pt,text=crimson]{\textbf{阶段 2：外生随机}}
+                           node[lbl,below=2pt,text=crimson]{$s''\sim P(\cdot\mid s'),\;r_{\mathrm{sto}}$} (spp);
+    \begin{scope}[on background layer]
+      \node[draw=teal!70,fill=teal!4,rounded corners=4pt,dashed,inner sep=7pt,
+            fit=(s)(sp),label={[font=\scriptsize\bfseries,text=teal]above:白盒：$(f,r_{\mathrm{det}})$ 已知，可精确前瞻}] {};
+      \node[draw=crimson!70,fill=crimson!3,rounded corners=4pt,dashed,inner sep=7pt,
+            fit=(spp),label={[font=\scriptsize\bfseries,text=crimson]above:黑盒：$P$ 未知，仅交互采样}] {};
+    \end{scope}
+  \end{tikzpicture}
+  \end{center}
+  \vspace{0.1cm}
+  \small
+  $\mathcal M=(\mathcal S,\mathcal S',\mathcal A,f,P,r_{\mathrm{det}},r_{\mathrm{sto}},\gamma)$，其中 $f$ 已知、$P$ 未知；随机奖励样本可直接观测。
+  \begin{equation*}
+    G_t=\sum_{k=0}^{\infty}\gamma^k\left[r_{\mathrm{det}}(s_{t+k},a_{t+k})+r_{\mathrm{sto}}(s'_{t+k},s_{t+k+1})\right].
+  \end{equation*}
+  \Takeaway{动作只控制已知映射 $f$；外生随机性只依赖动作之后的 $s'$。}
+\end{frame}
+
+\begin{frame}[t]{同一范式也适用于这些领域}
+  \small
+  \begin{center}
+  \setlength{\tabcolsep}{4pt}
+  \begin{tabular}{@{}>{\raggedright\arraybackslash}p{2.0cm}>{\raggedright\arraybackslash}p{2.1cm}>{\raggedright\arraybackslash}p{2.0cm}>{\raggedright\arraybackslash}p{3.7cm}>{\raggedright\arraybackslash}p{3.9cm}@{}}
+    \toprule
+    场景 & 决策前状态 $s$ & 动作 $a$ & 已知后决策态 $s'=f(s,a)$ & 未知外生转移 $s''\sim P(\cdot\mid s')$ \\
+    \midrule
+    库存控制 & 期初库存 & 订货补货量 & 补货入库后库存（扣订货费） & 随机顾客需求扣减后的期末库存 \\
+    \addlinespace[3pt]
+    外卖/车队调度 & 运力与待派订单 & 派单/空车调度 & 指派锁定后的确定性运力分布 & 新涌入随机订单与路网延误后状态 \\
+    \addlinespace[3pt]
+    随机回合博弈 & 当前局面 & 玩家落子/操作 & 操作生效后的确定性中间局面 & 环境随机事件（发牌/掷骰/出块）后局面 \\
+    \bottomrule
+  \end{tabular}
+  \end{center}
+  \Takeaway{只要“可控阶段已知、外生阶段未知”，PDS 建模就有价值。}
+\end{frame}
+
+\begin{frame}[t]{Step 1 · Pre-Decision-State：传统 Bellman 最优方程}
+  \small
+  $V(s)$ 是决策前价值，$U(s')$ 是后决策价值。执行 $a$ 后先到达 $f(s,a)$，再经未知 $P$ 采样：
+  \begin{equation}\label{eq:q-pre}
+    Q^*(s,a)=r_{\mathrm{det}}(s,a)+\E_{s''\sim P(\cdot\mid f(s,a))}
+    \left[r_{\mathrm{sto}}(f(s,a),s'')+\gamma V^*(s'')\right].
+  \end{equation}
+  取 $\max_{a\in\mathcal A(s)}$：
+  \begin{equation}\label{eq:bellman-pre}
+    \resizebox{0.97\textwidth}{!}{$\displaystyle\BellmanPreMath$}.
+  \end{equation}
+  \begin{warn}[决策瓶颈]
+    $\max$ 在外、$\E_P$ 在内。即使给定精确的 $V^*$，未知 $P$ 仍使内层期望不可计算，因而无法直接完成 $\arg\max_a$。
+  \end{warn}
+\end{frame}
+
+\begin{frame}[t]{Step 2 · 定义 $U^*$：把未知期望整体打包}
+  \begin{equation}\label{eq:def-u}
+    U^*(s')\triangleq\E_{s''\sim P(\cdot\mid s')}
+    \left[r_{\mathrm{sto}}(s',s'')+\gamma V^*(s'')\right].
+  \end{equation}
+  代回 $Q^*$ 与 $V^*=\max_aQ^*$，得到两阶段耦合 Bellman 方程组：
+  \begin{align}
+    \text{\textbf{(I) 确定性优化方程：}}\quad
+    &V^*(s)=\max_{a\in\mathcal A(s)}\left[r_{\mathrm{det}}(s,a)+U^*(f(s,a))\right],\label{eq:coupled-v}\\
+    \text{\textbf{(II) 外生随机期望方程：}}\quad
+    &U^*(s')=\E_{s''\sim P(\cdot\mid s')}\left[r_{\mathrm{sto}}(s',s'')+\gamma V^*(s'')\right].\label{eq:coupled-u}
+  \end{align}
+  \Takeaway{未知期望没有消失，但被集中到一个可学习的后决策价值函数中。}
+\end{frame}
+
+\begin{frame}[t]{Step 2 · 有了 $U^*$，最优决策不再需要 $P$}
+  \vspace{0.25cm}
+  \begin{equation}\label{eq:policy}
+    \boxed{Q^*(s,a)=r_{\mathrm{det}}(s,a)+U^*(f(s,a)),\qquad
+    \pi^*(s)=\arg\max_{a\in\mathcal A(s)}\left[r_{\mathrm{det}}(s,a)+U^*(f(s,a))\right].}
+  \end{equation}
+  \vspace{0.35cm}
+  \begin{center}
+  \begin{tikzpicture}
+    \node[box,minimum width=2.7cm] (s) {当前状态 $s$};
+    \node[hbox,minimum width=4.2cm,right=1.5cm of s] (u) {对每个 $a$ 精确计算\\$f(s,a)$ 与 $r_{\mathrm{det}}$};
+    \node[ubox,minimum width=3.0cm,right=1.5cm of u] (a) {查 $U^*(f(s,a))$\\取 $\arg\max$};
+    \draw[flowarr] (s)--(u);\draw[flowarr] (u)--(a);
+  \end{tikzpicture}
+  \end{center}
+  \Takeaway{把模型知识用于决策，把环境样本用于学习。}
+\end{frame}
+
+\begin{frame}[t]{Step 3 · 消去 $V^*$：反转 $\max$ 与 $\mathbb E$ 的顺序}
+  \small
+  将式 \eqref{eq:coupled-v} 在 $s''$ 展开：
+  \begin{equation*}
+    V^*(s'')=\max_{a'\in\mathcal A(s'')}\left[r_{\mathrm{det}}(s'',a')+U^*(f(s'',a'))\right],
+  \end{equation*}
+  再代入式 \eqref{eq:coupled-u}，得到闭合的 Post-Decision Bellman 最优方程：
+  \begin{equation}\label{eq:bellman-post}
+    \begin{gathered}\resizebox{0.96\textwidth}{!}{$\displaystyle\BellmanPostMath$}\end{gathered}
+  \end{equation}
+  \vspace{-0.05cm}
+  \begin{center}\scriptsize
+  \begin{tabular}{@{}lcc@{}}
+    \toprule
+    方程 & 算子嵌套顺序 & $P$ 未知时 \\
+    \midrule
+    决策前方程 \eqref{eq:bellman-pre}（学 $V$） & $\max_a\circ\E_{s''\sim P}$ & \textcolor{crimson}{\textbf{不可直接决策}} \\
+    后决策方程 \eqref{eq:bellman-post}（学 $U$） & $\E_{s''\sim P}\circ\max_{a'}$ & \textcolor{teal}{\textbf{可决策、可采样学习}} \\
+    \bottomrule
+  \end{tabular}
+  \end{center}
+\end{frame}
+
+% =====================================================================
+\section{Post-Decision TD and Coupled-Dual TD}
+\SectionPage{04}{Post-Decision TD \& Coupled-Dual TD}{同一 Bellman 不动点 · 两种数据流与计算结构}
+
+\begin{frame}[t]{算法 1 · Post-Decision TD：只学习 $U$}
+  \small
+  从核心方程 \eqref{eq:bellman-post} 出发：
+  \begin{equation*}
+    \resizebox{0.95\textwidth}{!}{$\displaystyle\BellmanPostMath$}
+  \end{equation*}
+  对最外层期望做单样本随机近似：
+  \begin{equation}\label{eq:alg1-upd}
+    \begin{aligned}
+      U(s')&\leftarrow U(s')+\alpha\left[y-U(s')\right],\\
+      y&=r_{\mathrm{sto}}+\gamma\max_{a'\in\mathcal A(s'')}
+      \left[r_{\mathrm{det}}(s'',a')+U(f(s'',a'))\right].
+    \end{aligned}
+  \end{equation}
+  \begin{idea}[为什么不需要知道 $P$？]
+    环境给出的一次 $(r_{\mathrm{sto}},s'')$ 就是最外层期望的随机样本；内层 $\max$ 只遍历已知规则 $f$ 与当前 $U$。
+  \end{idea}
+\end{frame}
+
+\begin{frame}[t]{算法 1 · 数据流：更新前需在 $s''$ 虚拟前瞻}
+  \scriptsize
+\begin{flow}[算法 1 的数据流动：只存 $U(s')$，更新需在 $s''$ 处前瞻 $\max_{a'}$]
+\begin{center}
+\begin{tikzpicture}[node distance=1.05cm]
+  \node[box] (s) {$s$};
+  \node[hbox,right=1.45cm of s] (sp) {$s'=f(s,a)$\\\footnotesize \textbf{待更新} $U(s')$};
+  \node[rbox,right=1.55cm of sp] (spp) {$s'',\,r_{\mathrm{sto}}$\\\footnotesize 环境采样};
+  \node[hbox,right=1.45cm of spp] (spn) {$\max_{a'}[r_{\mathrm{det}}+U(s'_{\mathrm{next}})]$\\\footnotesize 虚拟前瞻 $|\mathcal{A}(s'')|$ 次};
+
+  \draw[flowarr] (s) -- node[num,above=2pt]{1} node[lbl,below]{选 $a$，$r_{\mathrm{det}}$} (sp);
+  \draw[stoarr] (sp) -- node[num,above=2pt]{2} node[lbl,below,text=crimson]{未知 $P$} (spp);
+  \draw[flowarr] (spp) -- node[num,above=2pt]{3} node[lbl,below]{规则 $f$} (spn);
+  \draw[updarr] (spn.south) to[bend left=16] node[lbl,below]{\stp{4}\ 目标 $y=r_{\mathrm{sto}}+\gamma\max_{a'}[\cdots]$ 写回 $U(s')$} (sp.south);
+\end{tikzpicture}
+\end{center}
+\stp{1} 遍历 $\tilde{a}\in\mathcal{A}(s)$，
+由 $s' = f(s,\tilde{a})$ 得到
+$Q(s,\tilde{a}) = r_{\mathrm{det}}(s,\tilde{a})+U(s')$
+并选动作 $a = \arg\max_{\tilde{a}} Q(s,\tilde{a})$（可配 $\varepsilon$-探索）；
+
+\stp{2} 执行 $a$ 到达 $s'$，环境随机给出 $s''$ 与 $r_{\mathrm{sto}}$；
+
+\stp{3} 在 $s''$ 虚拟遍历 $a'\in\mathcal{A}(s'')$ 算内层 $\max_{a'}[r_{\mathrm{det}}+U(s'_{\mathrm{next}})]$；
+
+\stp{4} 按式 \eqref{eq:alg1-upd} 更新 $U(s')$。
+\end{flow}
+\end{frame}
+
+\begin{frame}[t]{算法 2 · Coupled-Dual TD：保留 $V$ 与 $U$}
+  \small
+  不消去 $V$，直接学习耦合方程组 \eqref{eq:coupled-v}--\eqref{eq:coupled-u}：
+  \begin{align*}
+    \text{\textbf{(I) 确定性优化方程：}}\quad
+    &V^*(s)=\max_{a\in\mathcal A(s)}\left[r_{\mathrm{det}}(s,a)+U^*(f(s,a))\right],\\[5pt]
+    \text{\textbf{(II) 外生随机期望方程：}}\quad
+    &U^*(s')=\E_{s''\sim P(\cdot\mid s')}\left[r_{\mathrm{sto}}(s',s'')+\gamma V^*(s'')\right].
+  \end{align*}
+  \vspace{0.15cm}
+  \begin{center}
+  \begin{tikzpicture}
+    \node[hbox,minimum width=4.2cm] (u) {$U$：后决策价值\\负责策略评估与动作选择};
+    \node[box,minimum width=4.2cm,right=1.4cm of u] (v) {$V$：决策前价值\\为 $U$ 提供纯期望目标};
+    \draw[updteal] (u.north) to[bend left=20] node[lbl,above]{$q_{\max}$} (v.north);
+    \draw[updarr] (v.south) to[bend left=20] node[lbl,below]{$r_{\mathrm{sto}}+\gamma V(s'')$} (u.south);
+  \end{tikzpicture}
+  \end{center}
+  \Takeaway{同一物理步内，执行两次互补更新。}
+\end{frame}
+
+\begin{frame}[t]{算法 2 · 两次更新：确定性备份 + 随机采样备份}
+  \small
+  \begin{align}
+    \text{\textbf{更新 A（确定性步）：}}\quad
+    &V(s)\leftarrow V(s)+\alpha_V\Big[\underbrace{\max_{\tilde a\in\mathcal A(s)}
+      \big(r_{\mathrm{det}}(s,\tilde a)+U(f(s,\tilde a))\big)}_{q_{\max}\text{：选动作时已算出，0 额外查询}}-V(s)\Big],\label{eq:dual-v}\\[6pt]
+    \text{\textbf{更新 B（随机采样步）：}}\quad
+    &U(s')\leftarrow U(s')+\alpha_U\left[r_{\mathrm{sto}}+\gamma V(s'')-U(s')\right].\label{eq:dual-u}
+  \end{align}
+  \vspace{0.25cm}
+  \begin{columns}[T,totalwidth=\textwidth]
+    \column{0.48\textwidth}
+    \begin{idea}[更新 A]
+      用 $q_{\max}$ 更新 $V(s)$；无环境采样噪声，不增加查表。
+    \end{idea}
+    \column{0.48\textwidth}
+    \begin{idea}[更新 B]
+      只查一次 $V(s'')$；没有 $\max$，无需在 $s''$ 遍历所有动作。
+    \end{idea}
+  \end{columns}
+\end{frame}
+
+\begin{frame}[t]{算法 2 · 数据流：两个价值函数互相提供目标}
+  \scriptsize
+\begin{flow}[算法 2（Coupled Dual-TD）的数据流动]
+\begin{center}
+\begin{tikzpicture}
+  \node[box,minimum width=2.2cm] (s) {$s$\\\footnotesize \textbf{更新 A：}$V(s)$};
+  \node[hbox,minimum width=2.5cm,right=2.3cm of s] (sp) {$s'=f(s,a)$\\\footnotesize \textbf{更新 B：}$U(s')$};
+  \node[rbox,minimum width=2.3cm,right=2.3cm of sp] (spp) {$s'',\,r_{\mathrm{sto}}$\\\footnotesize 只查 \textbf{1 次} $V(s'')$};
+
+  \draw[flowarr] (s) -- node[num,above=2pt]{1} node[lbl,below]{算 $q_{\max}$，选 $a$} (sp);
+  \draw[stoarr]  (sp) -- node[num,above=2pt]{3} node[lbl,below,text=crimson]{未知 $P$ 采样} (spp);
+
+  \draw[updteal] (sp.north) to[bend right=22] node[lbl,above,text=teal]{\stp{2}\ 确定性备份：$q_{\max}=\max_{\tilde{a}}[r_{\mathrm{det}}+U(f(s,\tilde{a}))]$ 写回 $V(s)$} (s.north);
+  \draw[updarr]  (spp.south) to[bend left=22] node[lbl,below]{\stp{4}\ 纯期望采样备份：$r_{\mathrm{sto}}+\gamma V(s'')$ 写回 $U(s')$（无 $\max$！）} (sp.south);
+\end{tikzpicture}
+\end{center}
+\stp{1} 根据当前的 $s$ 和 $U(\cdot)$
+得到 $q_{\max}=\max_{\tilde{a}}[r_{\mathrm{det}}+U(f(s,\tilde{a}))]$ 和最优的 $a$；
+
+\stp{2} \textbf{更新 A} 按照式 \eqref{eq:dual-v} 独立更新
+$V(s) \;\leftarrow\; V(s) + \alpha_V[\,q_{\max} - V(s)\,]$；
+
+{\color{navy!25}------------------------------------------------------------------------------------------------------------}
+
+\stp{3} 执行 $a$ 根据已知规则 $f(s,a)$ 到达 $s'$ 后，环境随机给出 $s''$ 与 $r_{\mathrm{sto}}$；
+
+\stp{4} \textbf{更新 B} 按式 \eqref{eq:dual-u} 独立更新
+$U(s') \;\leftarrow\; U(s') + \alpha_U\big[\,r_{\mathrm{sto}} + \gamma\,V(s'') - U(s')\,\big]$。
+\end{flow}
+\end{frame}
+
+\begin{frame}[t]{Bellman 算子：把两种算法放到同一框架中}
+  \small
+  \begin{align*}
+    (\mathcal T_{\mathrm{det}}U)(s)
+    &\triangleq\max_{a\in\mathcal A(s)}\left[r_{\mathrm{det}}(s,a)+U(f(s,a))\right],
+    &&\mathcal T_{\mathrm{det}}:\mathcal B(\mathcal S')\to\mathcal B(\mathcal S),\\[5pt]
+    (\mathcal T_{\mathrm{sto}}V)(s')
+    &\triangleq\E_{s''\sim P(\cdot\mid s')}\left[r_{\mathrm{sto}}(s',s'')+\gamma V(s'')\right],
+    &&\mathcal T_{\mathrm{sto}}:\mathcal B(\mathcal S)\to\mathcal B(\mathcal S').
+  \end{align*}
+  \vspace{0.15cm}
+  \begin{idea}[后决策复合算子]
+    \begin{equation*}
+      \boxed{\mathcal T_{\mathrm{post}}=\mathcal T_{\mathrm{sto}}\circ\mathcal T_{\mathrm{det}},\qquad
+      U^*=\mathcal T_{\mathrm{post}}U^*,\qquad V^*=\mathcal T_{\mathrm{det}}U^*.}
+    \end{equation*}
+    其具体形式就是 Post-Decision Bellman 最优方程 \eqref{eq:bellman-post} 的右端。
+  \end{idea}
+  \Takeaway{算法 1 对 $\mathcal T_{\mathrm{post}}$ 采样；算法 2 交替采样 $\mathcal T_{\mathrm{det}}$ 与 $\mathcal T_{\mathrm{sto}}$。}
+\end{frame}
+
+\begin{frame}[t]{算子性质：非扩张 × $\gamma$-压缩 = $\gamma$-压缩}
+  \begin{thm}[压缩性与不动点唯一性]
+    \small
+    对任意有界函数 $U_1,U_2,V_1,V_2$：
+    \begin{align*}
+      \|\mathcal T_{\mathrm{det}}U_1-\mathcal T_{\mathrm{det}}U_2\|_\infty
+      &\le \|U_1-U_2\|_\infty,\\
+      \|\mathcal T_{\mathrm{sto}}V_1-\mathcal T_{\mathrm{sto}}V_2\|_\infty
+      &\le\gamma\|V_1-V_2\|_\infty,\\[2pt]
+      \|\mathcal T_{\mathrm{post}}U_1-\mathcal T_{\mathrm{post}}U_2\|_\infty
+      &\le\gamma\|U_1-U_2\|_\infty.
+    \end{align*}
+    当 $0\le\gamma<1$ 时，$\mathcal T_{\mathrm{post}}$ 是 $\gamma$-压缩映射，存在唯一不动点：
+    \begin{equation*}
+      \boxed{U^*=\mathcal T_{\mathrm{post}}U^*,\qquad V^*=\mathcal T_{\mathrm{det}}U^*.}
+    \end{equation*}
+  \end{thm}
+  \Takeaway{后决策 Bellman 方程不仅便于采样，也保留了最优价值函数的唯一性。}
+\end{frame}
+
+\begin{frame}[t]{两种算法：几乎必然收敛，渐近结果相同}
+  \scriptsize
+  \textbf{条件：}有限状态/动作空间、奖励有界、$P$ 固定、采样噪声条件二阶矩有界、相关状态无限次访问，学习率满足 Robbins--Monro：
+  \begin{equation*}
+    \sum_k\alpha_{U,k}(s')=\infty,\quad\sum_k\alpha^2_{U,k}(s')<\infty,\qquad
+    \sum_k\alpha_{V,k}(s)=\infty,\quad\sum_k\alpha^2_{V,k}(s)<\infty.
+  \end{equation*}
+  \begin{thm}[收敛性与渐近等价性]
+    \begin{align*}
+      \text{算法 1：}\quad&\lim_{t\to\infty}U_t(s')=U^*(s')\quad\text{a.s.},\\
+      \text{算法 2：}\quad&\lim_{t\to\infty}U_t(s')=U^*(s'),\qquad
+      \lim_{t\to\infty}V_t(s)=V^*(s)\quad\text{a.s.},\\
+      &\boxed{V^*=\mathcal T_{\mathrm{det}}U^*,\qquad U^*=\mathcal T_{\mathrm{sto}}V^*.}
+    \end{align*}
+    因而两种算法得到相同的最优动作价值与最优策略：
+    \begin{equation*}
+      Q^*(s,a)=r_{\mathrm{det}}(s,a)+U^*(f(s,a)),\qquad
+      \pi^*(s)\in\arg\max_a\left[r_{\mathrm{det}}(s,a)+U^*(f(s,a))\right].
+    \end{equation*}
+  \end{thm}
+  \vspace{2pt}
+  {\fontsize{5.5}{6.5}\selectfont\color{black!60}边界：固定 $\alpha$ 不保证精确收敛；$\gamma=1$ 时还需有限时域、适当终止条件或其他收敛假设。\par}
+\end{frame}
+
+% =====================================================================
+\section{Back to 2048 Game}
+\SectionPage{05}{Back to 2048 Game}{严格假设外生分布 $P$ 未知 · 比较机制、成本与实验结果}
+
+\begin{frame}[t]{回到 2048：失败、特例与新算法}
+  \scriptsize
+  \textbf{实例化：}$f(s,a)$ 已知，$r_{\mathrm{det}}=r_{\mathrm{merge}}$，$r_{\mathrm{sto}}\equiv0$，$\gamma=1$，$\varepsilon=0$；严格假设新块位置与 2/4 概率均未知。
+  \begin{enumerate}[leftmargin=1.8em,itemsep=4pt,label=\arabic*.]
+    \item \textbf{TD-State 失败：}
+    \begin{equation*}
+      a^*=\arg\max_a\left[r_{\mathrm{merge}}+\sum_{s''}P(s''\mid s')V(s'')\right]
+    \end{equation*}
+    未知 $P$ 使求和无法计算，智能体无法选动作。
+    \item \textbf{TD-Afterstate 是算法 1 的精确特例：}
+    \begin{equation*}
+      y=\max_{a'\in\mathcal A(s'')}\left[r_{\mathrm{merge}}(s'',a')+U(f(s'',a'))\right]
+      =r_{\mathrm{next}}+U(s'_{\mathrm{next}}).
+    \end{equation*}
+    与论文 TD-Afterstate 完全等价，且在未知 $P$ 下无需修改。
+    \item \textbf{Coupled-Dual TD：}维护两套相互独立、拓扑相同的 n-tuple 权重表；$V$ 表对应真实棋盘 $s$，$U$ 表对应 afterstate $s'=f(s,a)$；独立查表、独立更新、不共享权重。
+  \end{enumerate}
+\end{frame}
+
+\begin{frame}[t]{2048 · Coupled-Dual TD 数据流}
+  \scriptsize
+\begin{flow}[2048 Game：Coupled Dual-TD 的数据流动]
+\centering
+\begin{tikzpicture}[node distance=0.8cm,scale=0.84,every node/.style={transform shape}]
+  % ---------------- V 分支 ----------------
+  \node[box,minimum width=2.05cm] (s) {真实棋盘 $s$\\\footnotesize 随机出块后};
+  \node[hbox,minimum width=4.5cm,right=0.85cm of s] (vt)
+      {V n-tuple 表};
+  \node[box,minimum width=1.45cm,right=0.85cm of vt] (vo) {$V(s)$\\\footnotesize 决策前价值};
+
+  % ---------------- U 分支 ----------------
+  \node[hbox,minimum width=2.05cm,below=2.1cm of s] (sp) {afterstate $s'$\\\footnotesize $s'=f(s,a)$};
+  \node[hbox,minimum width=4.5cm,right=0.85cm of sp] (ut)
+      {U n-tuple 表};
+  \node[box,minimum width=1.45cm,right=0.85cm of ut] (uo) {$U(s')$\\\footnotesize 后决策价值};
+
+  \draw[flowarr] (s) -- (vt);
+  \draw[flowarr] (vt) -- (vo);
+  \draw[flowarr] (sp) -- (ut);
+  \draw[flowarr] (ut) -- (uo);
+
+  % 1 决策：s -> s'
+  \draw[flowarr] (s.south) to[bend right=22]
+    node[num,left=2pt,pos=0.5]{1} (sp.west);
+
+  % 2 更新 A：U -> V
+  \draw[updteal] (ut.north west) to[bend left=26]
+    node[num,left=2pt,pos=0.5]{2} (vt.south west);
+
+  % 3 更新 B：V -> U
+  \draw[updarr] (vt.south east) to[bend left=26]
+    node[num,right=2pt,pos=0.5]{3} (ut.north east);
+\end{tikzpicture}
+\par\vspace{3pt}
+\begin{minipage}{0.95\linewidth}
+\scriptsize
+\stp{1}\,决策：对 $\tilde a\in\mathcal{A}(s)$ 令 $s'_{\tilde a}=f(s,\tilde a)$，各查 $U$ 表 1 次得 $q_{\max}$ 并选 $a$（共 4 次查表）。\\[2pt]
+\stp{2}\,\textbf{更新 A}：$V(s)\gets V(s)+\alpha_V[\,q_{\max}-V(s)\,]$（复用 $q_{\max}$，0 次额外查表）。\\[2pt]
+\stp{3}\,\textbf{更新 B}：$U(s')\gets U(s')+\alpha_U[\,\gamma V(s'')-U(s')\,]$，$s''\sim P(\cdot\mid s')$，只查 $V$ 表 1 次。
+\end{minipage}
+\label{fig:arch}
+\end{flow}
+\end{frame}
+
+\begin{frame}[t]{未知 $P$ 下的核心机制对比}
+  \vspace{0.05cm}
+  \centering\small 外生分布 $P$ 未知；每步合法动作数 $\le4$，空格数 $k$。\par
+  \vspace{0.18cm}
+  \scriptsize
+  \setlength{\tabcolsep}{3pt}
+  \begin{tabular}{@{}>{\raggedright\arraybackslash}p{2.2cm}>{\raggedright\arraybackslash}p{2.45cm}>{\raggedright\arraybackslash}p{2.85cm}>{\raggedright\arraybackslash}p{3.0cm}>{\raggedright\arraybackslash}p{3.15cm}@{}}
+    \toprule
+    对比维度 & Q-Learning & TD-State（2014） & TD-Afterstate（算法 1） & \textbf{Coupled Dual-TD（算法 2）} \\
+    \midrule
+    未知 $P$ 下能否运行 & 能 & \textcolor{crimson}{\textbf{失败（无法选动作）}} & \textcolor{teal}{\textbf{能（完全不变）}} & \textcolor{teal}{\textbf{能}} \\
+    \addlinespace[3pt]
+    利用已知规则 $f$？ & 否（黑盒硬学） & 是（但额外要求知 $P$） & 是 & \textbf{是} \\
+    \addlinespace[3pt]
+    学习的状态空间 & $(s,a)$ 动作价值 & 仅真实态 $s$ & 仅中间态 $s'$ & \textbf{$s$ 与 $s'$ 双空间（两张独立表）} \\
+    \addlinespace[3pt]
+    \textbf{单步查表次数}$^\dagger$ & 决策 4 + 学习 4 = \textbf{8 次} & 决策 $4\times2k\approx112$ + 学习 1（若已知 $P$） & 决策 4 + 学习 4 = \textbf{8 次} & \textbf{决策 4 + 学习 1 = 5 次} \\
+    \addlinespace[3pt]
+    每步权重更新次数 & 1 次：$Q(s,a)$ & 1 次：$V(s)$ & 1 次：$U(s')$ & \textbf{2 次：$V(s)$ 与 $U(s')$} \\
+    \bottomrule
+  \end{tabular}
+  \par\vspace{5pt}
+  {\footnotesize $^\dagger$ 一次查表：对一个棋盘在 17 个 4-tuple 上求和得到一次价值估计；$k$ 为该步空格数。}
+  \Takeaway{Coupled-Dual TD 把学习阶段的 4 次前瞻查表降为 1 次价值查询。}
+\end{frame}
+
+\begin{frame}[t]{单步查表次数：算法 1 的隐藏成本在哪里？}
+  \scriptsize
+\begin{idea}[单步查表次数]
+  这里特别注意 Post-Decision TD（或者叫 TD-afterstate）算法
+  \begin{equation}
+  \boxed{\;U^*(s') \;=\; \mathbb{E}_{s''\sim P(\cdot\mid s')}\!\left[\,r_{\mathrm{sto}}(s',s'') + \gamma \max_{a'\in\mathcal{A}(s'')}\Big\{\,r_{\mathrm{det}}(s'',a') + U^*\big(f(s'',a')\big)\,\Big\}\,\right].\;}
+  \end{equation}
+  在更新/学习前，
+  需要针对 $s''$ 查表，遍历决策集 $\mathcal{A}(s'')$ 来求
+  \[
+  \max_{a'\in\mathcal{A}(s'')}\Big\{\,r_{\mathrm{det}}(s'',a') + U^*\big(f(s'',a')\big)\,\Big\}
+  \]
+  这一步\textbf{成本巨大}，这里体现不出来，是因为
+  $\left\lvert \mathcal{A}(s)\right\rvert = 4,\forall\ s$。
+  相比之下 Coupled-Dual TD 则只需要查一次 $V(\cdot)$ 表得到 $V(s'')$ 即可更新
+  \[
+  U(s') \;\leftarrow\; U(s') + \alpha_U\big[\,r_{\mathrm{sto}} + \gamma\,V(s'') - U(s')\,\big]
+  \]
+  注意：作决策的适合二者成本相同，都是要查 $a \in \mathcal{A}(s)$。
+\end{idea}
+\end{frame}
+
+\begin{frame}[t]{实验结果：性能接近，Coupled-Dual TD 更快}
+  \small
+  \begin{center}
+  \setlength{\tabcolsep}{6pt}
+  \begin{tabular}{@{}lccc@{}}
+    \toprule
+    Algorithm & Winning rate & Total score & \textbf{CPU time [s]} \\
+    \midrule
+    TD-Afterstate & $\mathbf{0.9033 \pm 0.0077}$ & $\mathbf{51\,282.7 \pm 633.1}$ & $467.5 \pm 12.2$ \\
+    \rowcolor{headblue}Coupled Dual-TD & $0.8811 \pm 0.0050$ & $46\,701.4 \pm 879.1$ & $\mathbf{398.0 \pm 11.5}$ \\
+    \bottomrule
+  \end{tabular}
+  \end{center}
+  \vspace{0.18cm}
+  \begin{itemize}
+    \item $500\,000$ 局训练；$\alpha=0.0025$；30 次独立运行；均值 $\pm$ 95\% 置信区间半宽；每次运行以 1,000 局进行最终评估。
+    \item CPU time 为 6 进程并行执行时测得的纯训练 process time，含 CPU 争用开销，仅作同设置下的相对比较。
+  \end{itemize}
+  \Takeaway{Coupled-Dual TD 的得分与胜率略低，但训练 CPU 时间更短。}
+\end{frame}
+
+\begin{frame}[t]{实验结果 · Winning Rate}
+  \begin{center}
+    \includegraphics[height=5.85cm]{post_decision_multirun_winning_rate.pdf}
+  \end{center}
+  \vspace{-0.12cm}
+  \centering\small $\alpha=0.0025$，30 次独立运行；横轴为训练局数（$\times1000$）。\par
+  {\footnotesize 实线为均值，阴影带为 95\% 置信区间半宽。}
+\end{frame}
+
+\begin{frame}[t]{实验结果 · Total Score}
+  \begin{center}
+    \includegraphics[height=5.85cm]{post_decision_multirun_total_score.pdf}
+  \end{center}
+  \vspace{-0.12cm}
+  \centering\small $\alpha=0.0025$，30 次独立运行；横轴为训练局数（$\times1000$）。\par
+  {\footnotesize 实线为均值，阴影带为 95\% 置信区间半宽。}
+\end{frame}
+
+\begin{frame}[t]{扩展实验：$r_{\mathrm{sto}}\neq0$ 未带来明显改进}
+  \begin{center}
+    \includegraphics[width=\textwidth,height=5.35cm,keepaspectratio]{figures/stochastic_reward_readable.pdf}
+  \end{center}
+  \vspace{-0.05cm}
+  \centering\footnotesize 固定种子贪婪评估；虚线为 post\_decision 500k 基线。将随机出块阶段的奖励设为非零后，三种方法均\textbf{没有明显改进}。
+\end{frame}
+
+% =====================================================================
+\begin{frame}[t]{参考文献}
+  \small
+  \begin{enumerate}[label={[\arabic*]},leftmargin=2.4em,itemsep=12pt]
+    \item M. Szubert, W. Ja\'skowski. \emph{Temporal Difference Learning of N-Tuple Networks for the Game 2048}. IEEE CIG, 2014.
+    \item R. S. Sutton, A. G. Barto. \emph{Reinforcement Learning: An Introduction}, 2nd ed. MIT Press, 2018.\\Chapter 6：TD、SARSA、Q-Learning；§6.8：afterstate.
+    \item W. B. Powell. \emph{Approximate Dynamic Programming: Solving the Curses of Dimensionality}. Wiley, 2007（2nd ed., 2011）.\\Post-decision state variable.
+  \end{enumerate}
+\end{frame}
+
+\begin{frame}[t]{Q\&A · 从不可计算到可采样学习}
+  \begin{center}
+    {\footnotesize\textbf{Pre-Decision：}$\max$ 在外，未知 $P$ 卡在决策内层}\par
+    \vspace{0.04cm}
+    \resizebox{0.91\textwidth}{!}{$\displaystyle\BellmanPreMath$}\par
+    \vspace{0.04cm}
+    {\large\color{fudanred}$\Downarrow$}\hspace{0.5em}{\color{navy}\textbf{定义 $U^*$，代入耦合方程，消去 $V^*$}}\par
+    \vspace{0.04cm}
+    {\footnotesize\textbf{Post-Decision：}$\mathbb E$ 在外，单样本即可无偏逼近}\par
+    \vspace{0.03cm}
+    \resizebox{0.91\textwidth}{!}{$\displaystyle\BellmanPostMath$}
+  \end{center}
+  \vfill
+  \begin{idea}[核心结论]
+    \footnotesize
+    \centering
+    用已知规则 $f$ 做确定性动作前瞻，用环境样本学习 $U$；两种算法渐近等价，Coupled-Dual TD 将学习阶段的 $\max$ 前瞻换成一次 $V(s'')$ 查询。
+  \end{idea}
+\end{frame}
+
+\end{document}

@@ -123,3 +123,7 @@ agent-space/
 !outputs/reports/stochastic_reward/
 outputs/reports/stochastic_reward/*
 !outputs/reports/stochastic_reward/report.md
+
+presentation/*
+!presentation/*.tex
+!presentation/*.pdf

@@ -1,1068 +1,610 @@
 <!doctype html>
-<html lang="zh-CN" data-theme="light">
+<html lang="zh-CN">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="light dark">
-  <meta name="description" content="RL-2048Game 的 GitHub Pages 在线展示：把训练好的 TD-Afterstate 4-tuple n-tuple 网络搬进浏览器，在线手动或自动下 2048，并附 GitHub Pages 部署指南。">
-  <meta name="theme-color" content="#f4f1fb">
-  <title>2048 · RL Playground — 在线展示与 GitHub Pages 指南</title>
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%237a76ea'/%3E%3Cstop offset='1' stop-color='%235c9be8'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='18' fill='url(%23g)'/%3E%3Ctext x='32' y='41' font-family='Segoe UI,Arial,sans-serif' font-size='24' font-weight='700' fill='white' text-anchor='middle'%3E2048%3C/text%3E%3C/svg%3E">
-  <script>
-    (function () {
-      try {
-        var saved = localStorage.getItem("rl2048.home.theme");
-        var prefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
-        document.documentElement.dataset.theme = saved === "light" || saved === "dark" ? saved : (prefersDark ? "dark" : "light");
-      } catch (error) {
-        document.documentElement.dataset.theme = "light";
-      }
-    })();
-  </script>
-  <style>
-    /* =====================================================================
-       2048 · RL Playground — GitHub Pages landing page
-       Design language follows GAME/static/css/style.css (glass + lavender).
-       ===================================================================== */
-    :root {
-      color-scheme: light;
-      --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Segoe UI Variable Display", "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans SC", sans-serif;
-      --font-mono: ui-monospace, "SFMono-Regular", "Cascadia Code", "Consolas", "Liberation Mono", monospace;
-
-      --ink: #252b45;
-      --ink-strong: #171b31;
-      --ink-2: rgba(37, 43, 69, 0.72);
-      --ink-3: rgba(37, 43, 69, 0.5);
-      --accent: #5f63e0;
-      --accent-2: #4b82e4;
-      --accent-soft: rgba(95, 99, 224, 0.1);
-      --accent-border: rgba(104, 108, 232, 0.4);
-      --focus: #4b52e0;
-      --bg-base: linear-gradient(158deg, #f0ebfa 0%, #f8eaf3 38%, #e8f1f8 72%, #eeecfa 100%);
-
-      --glass: rgba(255, 255, 255, 0.48);
-      --glass-strong: rgba(255, 255, 255, 0.68);
-      --border: rgba(255, 255, 255, 0.8);
-      --border-soft: rgba(255, 255, 255, 0.55);
-      --shadow: 0 30px 70px -30px rgba(66, 72, 148, 0.42), 0 10px 26px -16px rgba(66, 72, 148, 0.22);
-      --shadow-sm: 0 14px 34px -18px rgba(66, 72, 148, 0.4), 0 4px 10px -6px rgba(66, 72, 148, 0.18);
-      --inset: inset 0 1px 0 rgba(255, 255, 255, 0.92), inset 0 -1px 0 rgba(255, 255, 255, 0.34);
-
-      --code-bg: rgba(37, 43, 69, 0.06);
-      --grid-line: rgba(37, 43, 69, 0.1);
-      --chart-text: rgba(37, 43, 69, 0.56);
-      --chart-strong: #3d4568;
-      --track: rgba(37, 43, 69, 0.08);
-      --btn-a: #706be4;
-      --btn-b: #5b8fe6;
-      --btn-shadow: rgba(95, 99, 224, 0.55);
-      --nav-bg: rgba(250, 248, 255, 0.62);
-      --glow-a: rgba(137, 121, 246, 0.42);
-      --glow-b: rgba(94, 180, 245, 0.34);
-      --glow-c: rgba(246, 152, 205, 0.32);
-      --glow-d: rgba(130, 224, 214, 0.28);
-    }
-
-    :root[data-theme="dark"] {
-      color-scheme: dark;
-      --ink: #eef0ff;
-      --ink-strong: #ffffff;
-      --ink-2: rgba(230, 234, 255, 0.72);
-      --ink-3: rgba(230, 234, 255, 0.5);
-      --accent: #8b8ef7;
-      --accent-2: #69a4f6;
-      --accent-soft: rgba(139, 142, 247, 0.16);
-      --accent-border: rgba(150, 152, 255, 0.45);
-      --focus: #a9adff;
-      --bg-base: linear-gradient(158deg, #0b0c18 0%, #121022 40%, #0a1521 74%, #0f0d1c 100%);
-
-      --glass: rgba(255, 255, 255, 0.068);
-      --glass-strong: rgba(255, 255, 255, 0.1);
-      --border: rgba(255, 255, 255, 0.145);
-      --border-soft: rgba(255, 255, 255, 0.1);
-      --shadow: 0 34px 84px -32px rgba(0, 0, 0, 0.78), 0 12px 30px -18px rgba(0, 0, 0, 0.6);
-      --shadow-sm: 0 18px 40px -20px rgba(0, 0, 0, 0.72), 0 5px 14px -8px rgba(0, 0, 0, 0.48);
-      --inset: inset 0 1px 0 rgba(255, 255, 255, 0.2), inset 0 -1px 0 rgba(0, 0, 0, 0.3);
-
-      --code-bg: rgba(255, 255, 255, 0.07);
-      --grid-line: rgba(255, 255, 255, 0.1);
-      --chart-text: rgba(230, 234, 255, 0.55);
-      --chart-strong: #dfe3ff;
-      --track: rgba(255, 255, 255, 0.08);
-      --btn-a: #7c78ec;
-      --btn-b: #5f97ec;
-      --btn-shadow: rgba(102, 108, 245, 0.5);
-      --nav-bg: rgba(16, 16, 34, 0.64);
-      --glow-a: rgba(120, 104, 240, 0.32);
-      --glow-b: rgba(66, 144, 230, 0.26);
-      --glow-c: rgba(214, 110, 180, 0.22);
-      --glow-d: rgba(70, 190, 178, 0.2);
-    }
-
-    *, *::before, *::after { box-sizing: border-box; }
-
-    html { scroll-behavior: smooth; }
-
-    body {
-      margin: 0;
-      min-height: 100vh;
-      font-family: var(--font-sans);
-      font-size: 16px;
-      line-height: 1.6;
-      color: var(--ink);
-      background: var(--bg-base);
-      background-attachment: fixed;
-      overflow-x: hidden;
-      -webkit-font-smoothing: antialiased;
-      -moz-osx-font-smoothing: grayscale;
-      text-rendering: optimizeLegibility;
-    }
-
-    ::selection { background: var(--accent-soft); }
-
-    a { color: inherit; }
-
-    .skip {
-      position: absolute; left: 12px; top: -60px; z-index: 100;
-      background: var(--accent); color: #fff; padding: 8px 14px; border-radius: 10px;
-      font-size: 13px; text-decoration: none; transition: top 0.2s ease;
-    }
-    .skip:focus { top: 12px; }
-
-    :focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; border-radius: 8px; }
-
-    /* ------------------------------ backdrop ----------------------------- */
-    .backdrop {
-      position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none;
-    }
-    .blob {
-      position: absolute; width: 46vmax; height: 46vmax; border-radius: 50%;
-      filter: blur(90px); opacity: 0.9;
-      animation: drift 26s ease-in-out infinite alternate;
-    }
-    .blob-a { left: -16vmax; top: -18vmax; background: var(--glow-a); }
-    .blob-b { right: -18vmax; top: -8vmax; background: var(--glow-b); animation-delay: -7s; }
-    .blob-c { left: 24vmax; bottom: -26vmax; background: var(--glow-c); animation-delay: -13s; }
-    .blob-d { right: -10vmax; bottom: -18vmax; background: var(--glow-d); animation-delay: -19s; }
-
-    @keyframes drift {
-      from { transform: translate3d(0, 0, 0) scale(1); }
-      to   { transform: translate3d(4vmax, 3vmax, 0) scale(1.12); }
-    }
-
-    /* -------------------------------- shell ------------------------------ */
-    .wrap { width: min(1140px, calc(100% - 48px)); margin: 0 auto; }
-
-    .nav {
-      position: sticky; top: 0; z-index: 20;
-      background: var(--nav-bg);
-      border-bottom: 1px solid var(--border-soft);
-      -webkit-backdrop-filter: blur(22px) saturate(170%);
-      backdrop-filter: blur(22px) saturate(170%);
-    }
-    .nav-inner { display: flex; align-items: center; justify-content: space-between; gap: 18px; min-height: 64px; }
-    .brand { display: flex; align-items: center; gap: 11px; text-decoration: none; }
-    .brand-mark {
-      width: 38px; height: 38px; border-radius: 12px; flex: none;
-      background: linear-gradient(140deg, var(--btn-a), var(--btn-b));
-      color: #fff; font-weight: 800; font-size: 13px; letter-spacing: -0.03em;
-      display: grid; place-items: center;
-      box-shadow: 0 10px 22px -10px var(--btn-shadow), var(--inset);
-    }
-    .brand-text { display: flex; flex-direction: column; line-height: 1.2; }
-    .brand-text strong { font-size: 14.5px; letter-spacing: -0.01em; }
-    .brand-text small { font-size: 10.5px; color: var(--ink-3); letter-spacing: 0.06em; }
-
-    .nav-links { display: flex; align-items: center; gap: 4px; }
-    .nav-links a {
-      font-size: 13px; font-weight: 600; color: var(--ink-2); text-decoration: none;
-      padding: 8px 12px; border-radius: 10px; transition: background 0.18s ease, color 0.18s ease;
-    }
-    .nav-links a:hover { color: var(--ink-strong); background: var(--code-bg); }
-    .nav-links .nav-cta {
-      color: #fff; background: linear-gradient(140deg, var(--btn-a), var(--btn-b));
-      margin-left: 6px; box-shadow: 0 10px 22px -12px var(--btn-shadow);
-    }
-    .nav-links .nav-cta:hover { color: #fff; background: linear-gradient(140deg, var(--btn-a), var(--btn-b)); filter: brightness(1.05); }
-    .theme-toggle {
-      width: 36px; height: 36px; margin-left: 4px; border-radius: 12px; cursor: pointer;
-      border: 1px solid var(--border); background: var(--glass); color: var(--ink-2);
-      display: grid; place-items: center; font-size: 16px; line-height: 1;
-      box-shadow: var(--shadow-sm), var(--inset);
-    }
-    .theme-toggle:hover { color: var(--ink-strong); }
-    .theme-toggle .sun { display: none; }
-    :root[data-theme="dark"] .theme-toggle .sun { display: block; }
-    :root[data-theme="dark"] .theme-toggle .moon { display: none; }
-
-    /* -------------------------------- hero ------------------------------- */
-    .hero {
-      display: grid; grid-template-columns: minmax(0, 1.06fr) minmax(0, 0.94fr);
-      align-items: center; gap: 56px;
-      padding: 76px 0 60px;
-    }
-    .eyebrow {
-      display: inline-flex; align-items: center; gap: 8px;
-      margin: 0 0 16px; font-size: 11.5px; font-weight: 700;
-      letter-spacing: 0.16em; text-transform: uppercase; color: var(--accent);
-    }
-    .eyebrow::before {
-      content: ""; width: 7px; height: 7px; border-radius: 50%;
-      background: var(--accent); box-shadow: 0 0 0 4px var(--accent-soft);
-    }
-    h1 {
-      margin: 0 0 22px;
-      font-size: clamp(32px, 4.3vw, 54px);
-      line-height: 1.1; letter-spacing: -0.035em; font-weight: 780;
-      color: var(--ink-strong);
-    }
-    .nowrap { white-space: nowrap; }
-    .grad {
-      background: linear-gradient(100deg, var(--accent) 0%, var(--accent-2) 55%, #35a2c9 100%);
-      -webkit-background-clip: text; background-clip: text; color: transparent;
-    }
-    .lede { margin: 0 0 28px; max-width: 34em; font-size: clamp(15px, 1.35vw, 17px); color: var(--ink-2); }
-    .hero-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 34px; }
-    .btn {
-      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
-      min-height: 46px; padding: 0 22px; border-radius: 15px;
-      font-size: 14.5px; font-weight: 700; text-decoration: none; letter-spacing: 0.01em;
-      transition: transform 0.18s ease, box-shadow 0.18s ease, background 0.18s ease;
-    }
-    .btn:active { transform: translateY(1px) scale(0.99); }
-    .btn-primary {
-      color: #fff; background: linear-gradient(140deg, var(--btn-a), var(--btn-b));
-      box-shadow: 0 18px 36px -16px var(--btn-shadow), var(--inset);
-    }
-    .btn-primary:hover { transform: translateY(-2px); box-shadow: 0 24px 44px -16px var(--btn-shadow), var(--inset); }
-    .btn-ghost {
-      color: var(--ink-2); background: var(--glass); border: 1px solid var(--border);
-      box-shadow: var(--shadow-sm), var(--inset);
-      -webkit-backdrop-filter: blur(16px) saturate(160%); backdrop-filter: blur(16px) saturate(160%);
-    }
-    .btn-ghost:hover { color: var(--ink-strong); transform: translateY(-2px); }
-    .hero-stats {
-      display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
-      margin: 0; padding: 0; gap: 14px; list-style: none;
-    }
-    .hero-stats div { border-left: 1px solid var(--grid-line); padding-left: 14px; }
-    .hero-stats dt {
-      font-size: clamp(19px, 2.1vw, 26px); font-weight: 760; letter-spacing: -0.02em;
-      color: var(--ink-strong); line-height: 1.2; font-variant-numeric: tabular-nums;
-    }
-    .hero-stats dd { margin: 4px 0 0; font-size: 11.5px; line-height: 1.4; color: var(--ink-3); }
-
-    /* --------------------------- hero board visual ----------------------- */
-    .hero-visual { position: relative; display: flex; justify-content: center; }
-    .board-shell {
-      position: relative; width: min(100%, 420px); padding: 18px;
-      border-radius: 30px; border: 1px solid var(--border);
-      background: var(--glass-strong);
-      box-shadow: var(--shadow), var(--inset);
-      -webkit-backdrop-filter: blur(24px) saturate(170%); backdrop-filter: blur(24px) saturate(170%);
-      transition: transform 0.5s cubic-bezier(0.2, 0.8, 0.2, 1);
-    }
-    .board-shell:hover { transform: translateY(-4px) rotate(-0.6deg); }
-    .board-top, .board-foot {
-      display: flex; justify-content: space-between; align-items: center;
-      font-size: 10.5px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase;
-      color: var(--ink-3); padding: 2px 4px;
-    }
-    .board-top { margin-bottom: 12px; }
-    .board-foot { margin-top: 13px; letter-spacing: 0.08em; }
-    .board-foot b { color: var(--ink-strong); font-size: 12px; letter-spacing: 0; font-variant-numeric: tabular-nums; }
-    .live { display: inline-flex; align-items: center; gap: 6px; color: var(--accent); }
-    .live i { width: 6px; height: 6px; border-radius: 50%; background: currentColor; box-shadow: 0 0 0 3px var(--accent-soft); animation: pulse 2.4s ease infinite; }
-    @keyframes pulse { 50% { opacity: 0.4; transform: scale(0.8); } }
-
-    .board-preview {
-      display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px;
-      padding: 9px; border-radius: 20px;
-      background: var(--track);
-      box-shadow: inset 0 1px 3px rgba(40, 46, 100, 0.12);
-    }
-    .ptile {
-      aspect-ratio: 1; border-radius: 14px; display: grid; place-items: center;
-      font-weight: 780; font-size: clamp(17px, 2.15vw, 28px); letter-spacing: -0.03em;
-      color: #4b5268; background: linear-gradient(162deg, #ffffff, #eef1f9);
-      box-shadow: 0 8px 18px -12px rgba(56, 62, 130, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.92), inset 0 -2px 5px rgba(70, 78, 140, 0.1);
-    }
-    .ptile.len3 { font-size: clamp(15px, 1.85vw, 23px); }
-    .ptile.len4 { font-size: clamp(13px, 1.55vw, 19px); }
-    .ptile[data-t="4"] { background: linear-gradient(162deg, #fef8ee, #f6e8d3); color: #74603f; }
-    .ptile[data-t="8"] { background: linear-gradient(162deg, #fde9d8, #f6d3b7); color: #7c4a28; }
-    .ptile[data-t="16"] { background: linear-gradient(162deg, #fad7dc, #f2bdc6); color: #7a3044; }
-    .ptile[data-t="32"] { background: linear-gradient(162deg, #f6c3d1, #eaa3b9); color: #611f39; }
-    .ptile[data-t="64"] { background: linear-gradient(162deg, #dda8ca, #c98fb8); color: #4d1c43; }
-    .ptile[data-t="128"] { background: linear-gradient(162deg, #bba5e9, #a188dd); color: #2f1f5c; }
-    .ptile[data-t="256"] { background: linear-gradient(162deg, #7c74dd, #665ecd); color: #fff; }
-    .ptile[data-t="512"] { background: linear-gradient(162deg, #407bd6, #3169c2); color: #fff; }
-    .ptile[data-t="1024"] { background: linear-gradient(162deg, #1f859c, #156f85); color: #fff; }
-    .ptile[data-t="2048"] {
-      background: linear-gradient(162deg, #5b58d6, #4a47c2); color: #fff;
-      box-shadow: 0 0 0 2px rgba(190, 176, 255, 0.75), 0 12px 30px -8px rgba(110, 100, 240, 0.8), inset 0 1px 0 rgba(255, 255, 255, 0.45);
-      animation: glowpulse 2.8s ease-in-out infinite;
-    }
-    .ptile[data-t="4096"] { background: linear-gradient(162deg, #38387f, #2b2b68); color: #fff; }
-    @keyframes glowpulse { 50% { box-shadow: 0 0 0 2px rgba(190, 176, 255, 0.95), 0 14px 38px -6px rgba(110, 100, 240, 0.95), inset 0 1px 0 rgba(255, 255, 255, 0.45); } }
-
-    .float-chip {
-      position: absolute; z-index: 2; padding: 9px 13px; border-radius: 13px;
-      font-family: var(--font-mono); font-size: 11.5px; font-weight: 600; color: var(--ink-2);
-      background: var(--glass-strong); border: 1px solid var(--border);
-      box-shadow: var(--shadow-sm), var(--inset);
-      -webkit-backdrop-filter: blur(16px) saturate(160%); backdrop-filter: blur(16px) saturate(160%);
-      animation: floaty 5.5s ease-in-out infinite alternate;
-    }
-    .chip-a { top: -18px; right: -10px; }
-    .chip-b { bottom: -18px; left: -22px; animation-delay: -2.6s; }
-    @keyframes floaty { from { transform: translateY(0); } to { transform: translateY(-8px); } }
-
-    /* ------------------------------- sections ---------------------------- */
-    main { padding-bottom: 30px; }
-    .section { padding: 62px 0 12px; scroll-margin-top: 78px; }
-    .section-head { max-width: 720px; margin-bottom: 30px; }
-    .section-head h2 {
-      margin: 0 0 12px; font-size: clamp(26px, 3.4vw, 40px); line-height: 1.16;
-      letter-spacing: -0.03em; font-weight: 760; color: var(--ink-strong);
-    }
-    .section-head p { margin: 0; color: var(--ink-2); font-size: 15px; max-width: 46em; }
-
-    .glass {
-      background: var(--glass); border: 1px solid var(--border); border-radius: 24px;
-      box-shadow: var(--shadow), var(--inset);
-      -webkit-backdrop-filter: blur(18px) saturate(160%); backdrop-filter: blur(18px) saturate(160%);
-    }
-
-    .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
-    .grid-3 > *, .steps > *, .charts > * { min-width: 0; }
-    .info-card { padding: 24px 24px 22px; }
-    .info-index {
-      display: inline-grid; place-items: center; width: 34px; height: 34px; border-radius: 11px;
-      background: var(--accent-soft); color: var(--accent); font-family: var(--font-mono);
-      font-size: 12px; font-weight: 700; margin-bottom: 16px;
-    }
-    .info-card h3 { margin: 0 0 8px; font-size: 17.5px; letter-spacing: -0.015em; color: var(--ink-strong); }
-    .info-card p { margin: 0; font-size: 13.5px; color: var(--ink-2); }
-    .info-card code, .formula code, .deploy-notes code, .step code {
-      font-family: var(--font-mono); font-size: 0.9em;
-      padding: 1px 5px; border-radius: 5px; background: var(--code-bg);
-    }
-
-    .formula {
-      margin-top: 16px; padding: 26px 28px;
-      display: flex; align-items: center; justify-content: space-between; gap: 26px; flex-wrap: wrap;
-    }
-    .formula-main {
-      font-family: "STIX Two Math", "Cambria Math", "Latin Modern Math", Georgia, serif;
-      font-size: clamp(20px, 2.6vw, 30px); letter-spacing: 0.005em; color: var(--ink-strong);
-    }
-    .formula-main .fn { font-style: italic; }
-    .formula-main .dim { color: var(--ink-3); font-size: 0.6em; display: block; margin-top: 8px; letter-spacing: 0; font-family: var(--font-sans); font-style: normal; }
-    .formula-chips { display: flex; flex-wrap: wrap; gap: 8px; }
-    .chip {
-      font-family: var(--font-mono); font-size: 11.5px; font-weight: 600; color: var(--ink-2);
-      padding: 6px 10px; border-radius: 999px; background: var(--code-bg); border: 1px solid var(--border-soft);
-      white-space: nowrap;
-    }
-
-    /* -------------------------------- charts ----------------------------- */
-    .charts { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
-    .chart-card { padding: 22px 22px 14px; }
-    .chart-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 4px; }
-    .chart-card h3 { margin: 0 0 3px; font-size: 16.5px; letter-spacing: -0.01em; color: var(--ink-strong); }
-    .chart-card .chart-sub { margin: 0; font-size: 12px; color: var(--ink-3); }
-    .chart-badge {
-      flex: none; font-size: 12.5px; font-weight: 700; color: var(--accent);
-      background: var(--accent-soft); padding: 4px 10px; border-radius: 999px; font-variant-numeric: tabular-nums;
-    }
-    .chart-canvas { display: block; width: 100%; height: 248px; margin-top: 8px; }
-    .chart-note { margin: 2px 0 0; font-size: 11.5px; color: var(--ink-3); }
-    .chart-error { margin: 18px 0 6px; padding: 18px; border-radius: 14px; background: var(--code-bg); font-size: 13px; color: var(--ink-2); }
-
-    .dist-card { margin-top: 16px; padding: 24px 26px 22px; }
-    .dist-head { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; flex-wrap: wrap; margin-bottom: 14px; }
-    .dist-head h3 { margin: 0; font-size: 16.5px; color: var(--ink-strong); letter-spacing: -0.01em; }
-    .dist-head p { margin: 0; font-size: 12px; color: var(--ink-3); }
-    .dist-row { display: grid; grid-template-columns: 76px minmax(0, 1fr) 118px; align-items: center; gap: 14px; padding: 6px 0; }
-    .dist-tile {
-      font-family: var(--font-mono); font-size: 12px; font-weight: 700; color: var(--ink-strong);
-      padding: 5px 0; border-radius: 8px; text-align: center; background: var(--code-bg);
-    }
-    .dist-track { height: 12px; border-radius: 999px; background: var(--track); overflow: hidden; }
-    .dist-fill {
-      height: 100%; width: 0; border-radius: inherit;
-      background: linear-gradient(90deg, var(--btn-a), var(--btn-b));
-      transition: width 1.1s cubic-bezier(0.2, 0.8, 0.2, 1);
-    }
-    .dist-row.is-top .dist-fill { background: linear-gradient(90deg, #6d6ae8, #35a2c9); }
-    .dist-value { text-align: right; font-size: 12.5px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
-    .dist-value b { color: var(--ink-strong); font-size: 13px; margin-right: 5px; }
-
-    /* -------------------------------- deploy ----------------------------- */
-    .steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin: 0; padding: 0; list-style: none; }
-    .step { position: relative; padding: 26px 24px 22px; }
-    .step-num {
-      display: inline-block; font-family: var(--font-mono); font-size: 11px; font-weight: 700;
-      letter-spacing: 0.12em; color: var(--accent); background: var(--accent-soft);
-      padding: 4px 9px; border-radius: 999px; margin-bottom: 14px;
-    }
-    .step h3 { margin: 0 0 10px; font-size: 17px; color: var(--ink-strong); letter-spacing: -0.015em; }
-    .step p { margin: 0 0 10px; font-size: 13.5px; color: var(--ink-2); }
-    .step p:last-child { margin-bottom: 0; }
-
-    .code-block { position: relative; margin: 10px 0 0; }
-    .code-block pre {
-      margin: 0; padding: 13px 14px; border-radius: 13px; background: var(--code-bg);
-      border: 1px solid var(--border-soft); overflow-x: auto;
-      font-family: var(--font-mono); font-size: 11.5px; line-height: 1.7; color: var(--ink-strong);
-    }
-    .code-block pre code { background: none; padding: 0; font-size: inherit; }
-    .copy-btn {
-      position: absolute; top: 7px; right: 7px; font: inherit; font-size: 10.5px; font-weight: 600;
-      padding: 3px 8px; border-radius: 7px; border: 1px solid var(--border-soft);
-      background: var(--glass-strong); color: var(--ink-2); cursor: pointer;
-    }
-    .copy-btn:hover { color: var(--ink-strong); }
-
-    .urls { margin: 8px 0 10px; padding: 0; list-style: none; display: grid; gap: 7px; }
-    .urls li { font-size: 12px; color: var(--ink-3); }
-    .urls a {
-      display: inline-block; margin-top: 1px; font-family: var(--font-mono); font-size: 11.5px;
-      color: var(--accent); text-decoration: none; word-break: break-all;
-      border-bottom: 1px dashed var(--accent-border);
-    }
-    .urls a:hover { border-bottom-style: solid; }
-    .note { font-size: 12px !important; color: var(--ink-3) !important; }
-
-    .deploy-notes { margin-top: 16px; padding: 22px 26px; }
-    .deploy-notes h3 { margin: 0 0 12px; font-size: 15.5px; color: var(--ink-strong); letter-spacing: -0.01em; }
-    .deploy-notes ul { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: 1fr 1fr; gap: 10px 26px; }
-    .deploy-notes li {
-      position: relative; padding-left: 22px; font-size: 13px; color: var(--ink-2);
-      min-width: 0; overflow-wrap: anywhere;
-    }
-    .deploy-notes li::before {
-      content: "✓"; position: absolute; left: 0; top: 0; width: 15px; height: 15px; border-radius: 50%;
-      display: grid; place-items: center; font-size: 9px; font-weight: 800;
-      color: #fff; background: linear-gradient(140deg, var(--btn-a), var(--btn-b)); margin-top: 4px;
-    }
-
-    .tree {
-      margin: 14px 0 0; padding: 14px 16px; border-radius: 13px; background: var(--code-bg);
-      border: 1px solid var(--border-soft); overflow-x: auto;
-      font-family: var(--font-mono); font-size: 11.5px; line-height: 1.75; color: var(--ink-2);
-      white-space: pre;
-    }
-
-    .site-footer {
-      margin-top: 54px; padding: 22px 0 40px; border-top: 1px solid var(--grid-line);
-      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px;
-      font-size: 12px; color: var(--ink-3);
-    }
-    .site-footer a { color: var(--ink-2); text-decoration: none; border-bottom: 1px solid var(--grid-line); }
-    .site-footer a:hover { color: var(--ink-strong); }
-    .footer-links { display: flex; flex-wrap: wrap; gap: 16px; }
-
-    /* ------------------------------- reveals ----------------------------- */
-    .reveal { opacity: 0; transform: translateY(18px); transition: opacity 0.7s ease, transform 0.7s cubic-bezier(0.2, 0.8, 0.2, 1); }
-    .reveal.in { opacity: 1; transform: none; }
-
-    @media (max-width: 1020px) {
-      .hero { gap: 32px; }
-      .grid-3, .steps { grid-template-columns: 1fr 1fr; }
-      .grid-3 > :last-child { grid-column: 1 / -1; }
-      .chart-canvas { height: 220px; }
-    }
-
-    @media (max-width: 860px) {
-      .nav-links a:not(.nav-cta) { display: none; }
-      .hero { grid-template-columns: 1fr; padding: 44px 0 40px; gap: 44px; }
-      .hero-visual { order: 2; }
-      .hero-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-      .charts { grid-template-columns: 1fr; }
-      .deploy-notes ul { grid-template-columns: 1fr; }
-    }
-
-    @media (max-width: 640px) {
-      .wrap { width: calc(100% - 32px); }
-      .grid-3, .steps { grid-template-columns: 1fr; }
-      .hero-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 18px; }
-      .float-chip { display: none; }
-      .section { padding-top: 46px; }
-      .chart-canvas { height: 210px; }
-      .dist-row { grid-template-columns: 62px minmax(0, 1fr) 96px; gap: 8px; }
-      .brand-text small { display: none; }
-      .nav-links .nav-cta { padding: 8px 11px; }
-    }
-
-    @media (prefers-reduced-motion: reduce) {
-      html { scroll-behavior: auto; }
-      *, *::before, *::after { animation: none !important; transition: none !important; }
-      .reveal { opacity: 1; transform: none; }
-    }
-  </style>
+  <meta name="color-scheme" content="dark">
+  <meta name="description" content="RL-2048Game · Post-Decision Temporal Difference：将一步决策拆成确定性的后决策状态与外生随机，提出 Coupled-Dual TD，并提供浏览器在线 2048 试玩。">
+  <meta name="theme-color" content="#0b0f17">
+  <title>PDS-TD · Post-Decision Temporal Difference for 2048</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%230b0f17'/%3E%3Ccircle cx='22' cy='32' r='12' fill='none' stroke='%23ff7a66' stroke-width='5'/%3E%3Ccircle cx='42' cy='32' r='12' fill='none' stroke='%234db8ff' stroke-width='5'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="./online/landing.css">
 </head>
 <body>
-  <a class="skip" href="#main">跳到正文</a>
-
-  <div class="backdrop" aria-hidden="true">
-    <span class="blob blob-a"></span>
-    <span class="blob blob-b"></span>
-    <span class="blob blob-c"></span>
-    <span class="blob blob-d"></span>
-  </div>
-
-  <header class="nav">
+  <!-- ============================ Sticky Header ============================ -->
+  <header class="nav" id="site-nav">
     <div class="wrap nav-inner">
-      <a class="brand" href="./" aria-label="2048 · RL Playground 首页">
-        <span class="brand-mark" aria-hidden="true">2048</span>
-        <span class="brand-text">
-          <strong>RL Playground</strong>
-          <small>GitHub Pages · 在线展示</small>
-        </span>
+      <a class="brand" href="#top" aria-label="PDS-TD 首页">
+        <svg class="brand-svg" viewBox="0 0 36 20" aria-hidden="true">
+          <circle cx="10" cy="10" r="7" fill="none" stroke="#ff7a66" stroke-width="2.4"/>
+          <line x1="15" y1="10" x2="21" y2="10" stroke="#eef2f8" stroke-width="2" stroke-linecap="round"/>
+          <circle cx="26" cy="10" r="7" fill="none" stroke="#4db8ff" stroke-width="2.4"/>
+        </svg>
+        <span class="brand-word"><span class="s1">PDS</span>-<span class="s2">TD</span></span>
       </a>
+
       <nav class="nav-links" aria-label="页面导航">
-        <a href="#model">模型</a>
-        <a href="#training">训练曲线</a>
-        <a href="#deploy">部署指南</a>
-        <a class="nav-cta" href="./online/">开始游戏 ↗</a>
-        <button class="theme-toggle" id="theme-toggle" type="button" aria-label="切换深浅色主题" title="切换深浅色主题">
-          <span class="moon" aria-hidden="true">☾</span>
-          <span class="sun" aria-hidden="true">☀</span>
-        </button>
+        <a href="#idea">Idea</a>
+        <a href="#theory">Theory</a>
+        <a href="#method">Method</a>
+        <a href="#results">Results</a>
+        <a href="#play">Play</a>
+        <a href="#citation">Citation</a>
       </nav>
+
+      <div class="nav-right">
+        <a class="pill-btn" href="https://github.com/isKage/RL-2048Game" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
+        <a class="pill-btn primary" href="./online/">在线试玩 ↗</a>
+      </div>
     </div>
   </header>
 
-  <main id="main">
-    <div class="wrap">
-      <!-- ================================ HERO ============================ -->
-      <section class="hero" aria-labelledby="hero-title">
-        <div class="hero-copy">
-          <p class="eyebrow">Post-Decision TD · In the Browser</p>
-          <h1 id="hero-title"><span class="nowrap">50 万局训练之后，</span><br><span class="grad">它在浏览器里</span><br><span class="nowrap">陪你下 2048。</span></h1>
-          <p class="lede">
-            这是 <strong>RL-2048Game</strong> 的 GitHub Pages 在线展示。2048 的规则、n-tuple 网络的前向推理，
-            全都搬进了浏览器：没有后端，不用安装，打开链接就能手动挑战，或切到「自动」看 <strong>TD-Afterstate</strong> 落子。
-          </p>
-          <div class="hero-actions">
-            <a class="btn btn-primary" href="./online/">进入在线游戏 <span aria-hidden="true">→</span></a>
-            <a class="btn btn-ghost" href="https://github.com/isKage/RL-2048Game" target="_blank" rel="noopener noreferrer">GitHub 仓库 ↗</a>
+  <main>
+    <!-- =============================== Hero ================================ -->
+    <section class="hero" id="top">
+      <canvas class="hero-canvas" id="hero-canvas" aria-hidden="true"></canvas>
+      <div class="wrap hero-inner">
+        <div class="hero-kicker"><span class="dot"></span>RL-2048Game · Final Project</div>
+        <h1 class="hero-title">
+          <span class="t-sky">P</span>ost-<span class="t-coral">D</span>ecision <span class="t-sky">T</span><span class="t-coral">D</span>
+        </h1>
+        <p class="hero-sub">
+          先走一步，再让随机发生
+          <span class="muted">从 2048 N-Tuple 复现到 Post-Decision Bellman 理论与 Coupled-Dual TD</span>
+        </p>
+
+        <div class="hero-points">
+          <div class="hero-points-row">
+            <span><strong>确定性前瞻</strong> <span class="math">s′ = f(s,a)</span></span>
+            <span class="sep">|</span>
+            <span><strong>外生随机采样</strong> <span class="math">s″ ∼ P(·|s′)</span></span>
+            <span class="sep">|</span>
+            <span><strong>无需已知分布</strong> <span class="math">P</span></span>
           </div>
-          <dl class="hero-stats" aria-label="模型评估指标">
-            <div><dt id="stat-win">91.3%</dt><dd>评估胜率<br>1,000 局 · 合成 2048</dd></div>
-            <div><dt id="stat-score">50,696</dt><dd>平均得分<br>每局平均</dd></div>
-            <div><dt id="stat-moves">2,383</dt><dd>平均步数<br>直到游戏结束</dd></div>
-            <div><dt id="stat-tile">4,096</dt><dd>最大方块<br>评估中出现的最高值</dd></div>
-          </dl>
+          <div class="hero-points-row">
+            <span>复现 Szubert &amp; Jaśkowski (2014)</span>
+            <span class="sep">|</span>
+            <span>FC-CNN 胜率 <strong>96.3%</strong></span>
+            <span class="sep">|</span>
+            <span>Coupled-Dual TD 单步查表 <strong>8 → 5</strong></span>
+          </div>
         </div>
 
-        <div class="hero-visual">
-          <div class="board-shell" aria-hidden="true">
-            <div class="board-top"><span>ONLINE · 2048</span><span class="live"><i></i>纯前端推理</span></div>
-            <div class="board-preview">
-              <span class="ptile" data-t="2">2</span>
-              <span class="ptile" data-t="4">4</span>
-              <span class="ptile" data-t="8">8</span>
-              <span class="ptile" data-t="16">16</span>
-              <span class="ptile" data-t="32">32</span>
-              <span class="ptile" data-t="64">64</span>
-              <span class="ptile len3" data-t="128">128</span>
-              <span class="ptile len3" data-t="256">256</span>
-              <span class="ptile len3" data-t="512">512</span>
-              <span class="ptile len4" data-t="1024">1024</span>
-              <span class="ptile len4" data-t="4096">4096</span>
-              <span class="ptile len3" data-t="128">128</span>
-              <span class="ptile" data-t="16">16</span>
-              <span class="ptile len4" data-t="2048">2048</span>
-              <span class="ptile" data-t="32">32</span>
-              <span class="ptile" data-t="8">8</span>
+        <div class="hero-actions">
+          <a class="pill-btn primary lg" href="./online/">在线试玩 2048 →</a>
+          <a class="pill-btn lg" href="./agent-space/final/final.pdf">完整报告 PDF ↗</a>
+          <a class="pill-btn lg" href="./presentation/slide.pdf">汇报 Slides ↗</a>
+          <a class="pill-btn lg" href="#citation">BibTeX</a>
+        </div>
+
+        <div class="kpi-strip reveal">
+          <div class="kpi-item">
+            <div class="kpi-val c-sky">0.9630</div>
+            <div class="kpi-lbl">FC-CNN + TD-Afterstate</div>
+            <div class="kpi-sub">avg score 174,841.9</div>
+          </div>
+          <div class="kpi-item">
+            <div class="kpi-val c-white">0.9426</div>
+            <div class="kpi-lbl">TD-State 胜率（需知 P）</div>
+            <div class="kpi-sub">≈ 112 lookups / step</div>
+          </div>
+          <div class="kpi-item">
+            <div class="kpi-val c-sky">0.9033</div>
+            <div class="kpi-lbl">Post-Decision TD（算法 1）</div>
+            <div class="kpi-sub">8 lookups / step</div>
+          </div>
+          <div class="kpi-item">
+            <div class="kpi-val c-teal">8 → 5</div>
+            <div class="kpi-lbl">Coupled-Dual TD 单步查表</div>
+            <div class="kpi-sub">−37.5% queries</div>
+          </div>
+          <div class="kpi-item">
+            <div class="kpi-val c-coral">−14.9%</div>
+            <div class="kpi-lbl">训练 CPU 耗时对比</div>
+            <div class="kpi-sub">467.5s → 398.0s</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========================= 01 · Core Idea ============================ -->
+    <section class="band alt" id="idea">
+      <div class="wrap">
+        <div class="sec-head reveal">
+          <p class="kicker coral">01 · Two-Phase Decomposition</p>
+          <h2>把一步决策拆成<span class="c-sky">确定性</span>与<span class="c-coral">随机</span>两段</h2>
+          <p>
+            传统强化学习把一步转移当作黑盒 <span class="math">s → s″</span>。事实上，在 2048、库存控制、车队调度等任务中，
+            动作先确定性地到达后决策状态 <span class="math">s′ = f(s,a)</span>，随后环境才发生外生随机转移 <span class="math">s″ ∼ P(·|s′)</span>。
+          </p>
+        </div>
+
+        <!-- Interactive 2048 Two-Phase Step Simulator -->
+        <div class="card sim-card reveal">
+          <div class="sim-boards">
+            <div class="board-wrap">
+              <div class="board-label">决策前 s</div>
+              <div class="mini-board" id="board-s" aria-label="决策前棋盘 s"></div>
             </div>
-            <div class="board-foot"><span>SCORE <b>50,696</b></span><span>BEST <b>4,096</b></span></div>
+            <div class="sim-arrow sky">
+              <span id="sim-action-label">a = 左 ←</span>
+              <span class="arr">⟶</span>
+              <span>f(s, a) 确定</span>
+            </div>
+            <div class="board-wrap">
+              <div class="board-label sky">后决策态 s′</div>
+              <div class="mini-board hi-sky" id="board-sp" aria-label="后决策棋盘 s prime"></div>
+            </div>
+            <div class="sim-arrow coral">
+              <span>未知 P</span>
+              <span class="arr">⇢</span>
+              <span>随机出块</span>
+            </div>
+            <div class="board-wrap">
+              <div class="board-label coral">下一状态 s″</div>
+              <div class="mini-board hi-coral" id="board-spp" aria-label="下一状态棋盘 s double prime"></div>
+            </div>
           </div>
-          <span class="float-chip chip-a">Q(s,a) = r + U(s′)</span>
-          <span class="float-chip chip-b">17 × 4-tuple · 860,625 权重</span>
-        </div>
-      </section>
 
-      <!-- =============================== MODEL =========================== -->
-      <section class="section reveal" id="model" aria-labelledby="model-title">
-        <div class="section-head">
-          <p class="eyebrow">The Model</p>
-          <h2 id="model-title">一个「后状态」价值表，装进浏览器</h2>
-          <p>
-            模型来自项目的 post-decision TD 实验：它不学 <code>Q(s,a)</code>，而是先用规则把一步棋滑成确定性的后状态
-            <code>s' = f(s,a)</code>，再用 17 张 n-tuple 查找表为后状态估值。整个策略就是一次取最大值 —— 算力需求小到可以在浏览器里实时完成。
-          </p>
-        </div>
-
-        <div class="grid-3">
-          <article class="glass info-card">
-            <span class="info-index">01</span>
-            <h3>Afterstate 估值</h3>
-            <p>先滑、再合并，得到不含随机新方块的 <code>s′</code>，然后把 <code>U(s′)</code> 当作这一步的价值。随机刷新的方块留给下一状态去平均。</p>
-          </article>
-          <article class="glass info-card">
-            <span class="info-index">02</span>
-            <h3>17 个 4-tuple 网络</h3>
-            <p>4 行 + 4 列 + 9 个 2×2 方块，共 17 个 4-tuple。每格用 0–14 的指数编码（15 种取值），每个 tuple 有 15⁴ = 50,625 个权重。</p>
-          </article>
-          <article class="glass info-card">
-            <span class="info-index">03</span>
-            <h3>浏览器本地推理</h3>
-            <p>对 4 个合法方向逐一计算 <code>r + U(afterstate)</code> 并取 argmax。权重导出为 float32（3.44 MB），一次加载，之后每次落子只是几十次查表。</p>
-          </article>
-        </div>
-
-        <div class="glass formula">
-          <div class="formula-main">
-            <span class="fn">a</span>* = arg max<sub><span class="fn">a</span></sub> [ <span class="fn">r</span>(<span class="fn">s</span>, <span class="fn">a</span>) + <span class="fn">U</span>( <span class="fn">f</span>(<span class="fn">s</span>, <span class="fn">a</span>) ) ]
-            <span class="dim">同分时按 UP → RIGHT → DOWN → LEFT 的顺序取第一个，与 src/post_decision/serving.py 一致。</span>
-          </div>
-          <div class="formula-chips" aria-label="网络规模">
-            <span class="chip">17 tuples</span>
-            <span class="chip">4-tuple</span>
-            <span class="chip">15⁴ = 50,625</span>
-            <span class="chip">× 17 = 860,625</span>
-            <span class="chip">float32 · 3.44 MB</span>
-          </div>
-        </div>
-      </section>
-
-      <!-- ============================== TRAINING ========================= -->
-      <section class="section reveal" id="training" aria-labelledby="training-title">
-        <div class="section-head">
-          <p class="eyebrow">Training Curve</p>
-          <h2 id="training-title">从 2,500 局到 500,000 局</h2>
-          <p>
-            TD-Afterstate，α = 0.0025，ε = 0，γ = 1。每 2,500 局训练做一次 200 局的抽检评估，最终在 1,000 局上做完整评估。
-            下面两张图的数据直接来自 checkpoint 的 <code>metadata.history</code>。
-          </p>
-        </div>
-
-        <div class="charts">
-          <article class="glass chart-card">
-            <div class="chart-head">
-              <div>
-                <h3>胜率 · 合成 2048 的比例</h3>
-                <p class="chart-sub">抽检 200 局 / 点，终点评估 1,000 局</p>
+          <div class="sim-controls">
+            <h3>交互演示：一步转移的两阶段拆分</h3>
+            <p>点击方向查看确定性滑动后的 <span class="math c-sky">s′</span>，再重采样感受不可控的新块 <span class="math c-coral">s″</span>。</p>
+            <div class="dir-grid">
+              <button class="dir-btn active" type="button" data-dir="left">← 左</button>
+              <button class="dir-btn" type="button" data-dir="up">↑ 上</button>
+              <button class="dir-btn" type="button" data-dir="right">→ 右</button>
+              <button class="dir-btn" type="button" data-dir="down">↓ 下</button>
+            </div>
+            <div class="sim-readout">
+              <div class="readout-box">
+                <div class="rl">确定性奖励 r_det</div>
+                <div class="rv c-sky" id="sim-reward">+4</div>
               </div>
-              <span class="chart-badge" id="win-badge">91.3%</span>
-            </div>
-            <canvas class="chart-canvas" id="win-chart" role="img" aria-label="TD-Afterstate 胜率随训练局数变化的折线图，从 1% 左右上升到 91.3%。"></canvas>
-            <p class="chart-note">横轴：累计训练局数（0 → 500k）</p>
-          </article>
-          <article class="glass chart-card">
-            <div class="chart-head">
-              <div>
-                <h3>平均得分 · Mean Score</h3>
-                <p class="chart-sub">评估局的最终得分均值</p>
+              <div class="readout-box">
+                <div class="rl">可选空格数 k</div>
+                <div class="rv c-coral" id="sim-empty">12 格</div>
               </div>
-              <span class="chart-badge" id="score-badge">50,696</span>
             </div>
-            <canvas class="chart-canvas" id="score-chart" role="img" aria-label="TD-Afterstate 平均得分随训练局数变化的折线图，从约 10,000 上升到 50,696。"></canvas>
-            <p class="chart-note">横轴：累计训练局数（0 → 500k）</p>
+            <div class="sim-actions">
+              <button class="pill-btn" type="button" id="sim-resample">重采样 s″</button>
+              <button class="pill-btn" type="button" id="sim-advance">令 s ← s″ 走下一步</button>
+              <button class="pill-btn" type="button" id="sim-reset">重置</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="grid-3 reveal">
+          <article class="card step-card top-coral">
+            <div class="step-tag">01 · White-box / Black-box</div>
+            <h3>拆开一步转移与奖励</h3>
+            <p>动作只控制已知规则 <span class="math">f</span>，外生随机性只依赖动作之后的后决策状态 <span class="math">s′</span>，奖励同步拆成确定性与随机两部分。</p>
+            <div class="eq-well">G<sub>t</sub> = ∑ γ<sup>k</sup> [ r<sub>det</sub>(s, a) + r<sub>sto</sub>(s′, s″) ]</div>
+          </article>
+          <article class="card step-card top-sky">
+            <div class="step-tag">02 · Learn on s′</div>
+            <h3>把价值函数放到 s′ 上</h3>
+            <p>Post-Decision TD（即 TD-Afterstate）学习后决策价值 <span class="math">U(s′)</span>，决策时只需用已知 <span class="math">f</span> 遍历合法动作，不再需要 <span class="math">P</span>。</p>
+            <div class="eq-well">π*(s) = argmax<sub>a</sub> [ r<sub>det</sub>(s,a) + U*(f(s,a)) ]</div>
+          </article>
+          <article class="card step-card top-teal">
+            <div class="step-tag">03 · Dual Value Tables</div>
+            <h3>Coupled-Dual TD 消去前瞻</h3>
+            <p>同时维护决策前 <span class="math">V(s)</span> 与后决策 <span class="math">U(s′)</span>，在学习阶段用一次 <span class="math">V(s″)</span> 查表替代 <span class="math">max</span> 前瞻。</p>
+            <div class="eq-well">U(s′) ← U(s′) + α<sub>U</sub> [ r<sub>sto</sub> + γ V(s″) − U(s′) ]</div>
           </article>
         </div>
-        <div class="chart-error" id="chart-error" hidden>
-          训练曲线来自 <code>online/data/model.json</code>。请通过 GitHub Pages 或本地 HTTP 服务器访问本页面以加载数据。
+      </div>
+    </section>
+
+    <!-- ========================= 02 · Theory =============================== -->
+    <section class="band" id="theory">
+      <div class="wrap">
+        <div class="sec-head reveal">
+          <p class="kicker sky">02 · Bellman Theoretical Foundations</p>
+          <h2>重排 <span class="c-coral">max</span> 与 <span class="c-sky">𝔼</span>，让未知随机性可采样</h2>
+          <p>切换下方按钮，直观对比决策前方程与后决策方程的算子嵌套顺序。</p>
         </div>
 
-        <article class="glass dist-card" aria-labelledby="dist-title">
-          <div class="dist-head">
-            <h3 id="dist-title">最终评估 · 最大方块分布</h3>
-            <p>1,000 局 · eval seed 10240617 · 每局都至少合成过 256</p>
-          </div>
-          <div id="dist-rows">
-            <div class="dist-row"><span class="dist-tile">4096</span><div class="dist-track"><div class="dist-fill" style="width:61.9%"></div></div><span class="dist-value"><b>61.9%</b>619 局</span></div>
-            <div class="dist-row"><span class="dist-tile">2048</span><div class="dist-track"><div class="dist-fill" style="width:29.4%"></div></div><span class="dist-value"><b>29.4%</b>294 局</span></div>
-            <div class="dist-row"><span class="dist-tile">1024</span><div class="dist-track"><div class="dist-fill" style="width:4.9%"></div></div><span class="dist-value"><b>4.9%</b>49 局</span></div>
-            <div class="dist-row"><span class="dist-tile">512</span><div class="dist-track"><div class="dist-fill" style="width:2.9%"></div></div><span class="dist-value"><b>2.9%</b>29 局</span></div>
-            <div class="dist-row"><span class="dist-tile">256</span><div class="dist-track"><div class="dist-fill" style="width:0.9%"></div></div><span class="dist-value"><b>0.9%</b>9 局</span></div>
-          </div>
-        </article>
-      </section>
-
-      <!-- =============================== DEPLOY ========================== -->
-      <section class="section reveal" id="deploy" aria-labelledby="deploy-title">
-        <div class="section-head">
-          <p class="eyebrow">GitHub Pages</p>
-          <h2 id="deploy-title">三步，把它发布到 GitHub Pages</h2>
-          <p>
-            这个站点是纯静态文件，没有构建步骤。只要把 <code>index.html</code> 和 <code>online/</code> 推到
-            GitHub 仓库的 <code>main</code> 分支，再在仓库设置里打开 Pages 即可。
-          </p>
-        </div>
-
-        <ol class="steps">
-          <li class="glass step">
-            <span class="step-num">STEP 01</span>
-            <h3>提交并推送文件</h3>
-            <p>在项目根目录执行（只添加这次新增的首页与 <code>online/</code>，不会带上别的改动）：</p>
-            <div class="code-block">
-              <pre><code>git add index.html online
-git commit -m "Add GitHub Pages online 2048 demo"
-git push origin main</code></pre>
-              <button class="copy-btn" type="button" data-copy="git add index.html online&#10;git commit -m &quot;Add GitHub Pages online 2048 demo&quot;&#10;git push origin main">复制</button>
+        <div class="card bellman-card reveal">
+          <div class="toolbar">
+            <div class="seg-track" role="tablist" aria-label="Bellman 方程切换">
+              <button class="seg-btn active" type="button" data-bellman="post">Post-Decision: 𝔼 ∘ max</button>
+              <button class="seg-btn" type="button" data-bellman="pre">Pre-Decision: max ∘ 𝔼</button>
             </div>
-          </li>
-          <li class="glass step">
-            <span class="step-num">STEP 02</span>
-            <h3>打开 Pages 设置</h3>
-            <p>进入仓库 <strong>Settings → Pages → Build and deployment</strong>，<strong>Source</strong> 选
-              <strong>Deploy from a branch</strong>，<strong>Branch</strong> 选 <code>main</code> 和 <code>/ (root)</code>，点 <strong>Save</strong>。</p>
-            <p class="note">仓库需要是 Public（公开仓库）。不需要额外配置，也不需要 GitHub Actions 工作流。</p>
-          </li>
-          <li class="glass step">
-            <span class="step-num">STEP 03</span>
-            <h3>等一分钟，然后访问</h3>
-            <ul class="urls">
-              <li>首页
-                <a href="https://isKage.github.io/RL-2048Game/">https://isKage.github.io/RL-2048Game/</a>
-              </li>
-              <li>在线游戏
-                <a href="https://isKage.github.io/RL-2048Game/online/">https://isKage.github.io/RL-2048Game/online/</a>
-              </li>
-            </ul>
-            <p class="note">在仓库的 Actions 里看到「pages build and deployment」变绿即发布成功。之后每次 push 到 <code>main</code> 都会自动更新，约 1 分钟生效。</p>
-          </li>
-        </ol>
+            <span class="bellman-status good" id="bellman-status">𝔼 ∘ max · 单样本即可无偏逼近</span>
+          </div>
 
-        <div class="glass deploy-notes">
-          <h3>小抄与注意事项</h3>
-          <ul>
-            <li>必须通过 <code>http(s)</code> 访问：ES Module 与 <code>fetch</code> 在 <code>file://</code> 下会被浏览器拦截。本地预览可在仓库根目录运行 <code>python3 -m http.server 8000</code>，再打开 <code>http://localhost:8000/online/</code>。</li>
-            <li>首次进入游戏会下载约 3.44 MB 的 <code>online/data/weights.bin</code>；下载完之前手动模式已经可以玩，切到「自动」后会等权重就绪再落子。</li>
-            <li><code>online/checkpoints/*.npz</code> 是原始 checkpoint（7.1 MB），供复现与导出使用；浏览器实际读取的是 <code>online/data/weights.bin</code> 与 <code>model.json</code>。</li>
-            <li>换模型：把自己的 checkpoint 覆盖到 <code>online/checkpoints/post_decision_td_afterstate.npz</code>，运行 <code>python3 online/tools/export_weights.py</code> 重新导出，再 push。</li>
-            <li>所有资源使用相对路径（<code>./css/…</code>、<code>../data/…</code>），因此项目站点挂在 <code>/RL-2048Game/</code> 子路径下也能正常工作。</li>
-            <li>如果以后添加了以 <code>_</code> 开头的文件，可在仓库根目录放一个空的 <code>.nojekyll</code>；当前这份站点不依赖它。</li>
-          </ul>
-          <div class="tree" aria-label="站点文件结构">RL-2048Game/
-├── index.html                  ← 你正在看的首页
-└── online/
-    ├── index.html              ← 可玩的 2048（手动 / TD-Afterstate 自动）
-    ├── js/  engine.js · policy.js · api.js · app.js · board-view.js · ambient.js
-    ├── css/ style.css
-    ├── data/ model.json · weights.bin   （float32，17 × 50,625）
-    ├── checkpoints/ post_decision_td_afterstate.npz
-    └── tools/ export_weights.py</div>
+          <div class="eq-well lg" id="bellman-eq">
+            U*(s′) = <span class="c-sky">𝔼<sub>s″∼P(·|s′)</sub></span> [ r<sub>sto</sub>(s′, s″) + γ max<sub>a′∈𝒜(s″)</sub> { r<sub>det</sub>(s″, a′) + U*(f(s″, a′)) } ]
+          </div>
+
+          <p class="bellman-explain" id="bellman-explain">
+            定义 U*(s′) 把未知期望整体打包并消去 V* 后，期望 𝔼 移到最外层。环境给出的一次 (r_sto, s″) 就是外层期望的无偏样本；内层 max 只依赖已知规则 f 与当前 U，无需知道 P。
+          </p>
+
+          <div class="op-grid">
+            <div class="op-box">
+              <div class="op-name c-sky">确定性算子 𝒯<sub>det</sub></div>
+              <div class="op-desc">非扩张：‖𝒯<sub>det</sub>U₁ − 𝒯<sub>det</sub>U₂‖<sub>∞</sub> ≤ ‖U₁ − U₂‖<sub>∞</sub></div>
+            </div>
+            <div class="op-box">
+              <div class="op-name c-coral">外生随机算子 𝒯<sub>sto</sub></div>
+              <div class="op-desc">γ-压缩：‖𝒯<sub>sto</sub>V₁ − 𝒯<sub>sto</sub>V₂‖<sub>∞</sub> ≤ γ‖V₁ − V₂‖<sub>∞</sub></div>
+            </div>
+            <div class="op-box">
+              <div class="op-name c-teal">复合算子 𝒯<sub>post</sub> = 𝒯<sub>sto</sub> ∘ 𝒯<sub>det</sub></div>
+              <div class="op-desc">0 ≤ γ &lt; 1 时存在唯一不动点 (U*, V*)；两种算法几乎必然收敛到同一最优策略。</div>
+            </div>
+          </div>
         </div>
-      </section>
-    </div>
+      </div>
+    </section>
+
+    <!-- ========================= 03 · Method =============================== -->
+    <section class="band alt" id="method">
+      <div class="wrap">
+        <div class="sec-head reveal">
+          <p class="kicker teal">03 · Two Algorithms</p>
+          <h2>同一不动点，两种<span class="c-sky">数据流与计算结构</span></h2>
+          <p>Post-Decision TD 只维护 U 表，更新需在 s″ 处前瞻 |𝒜(s″)| 次；Coupled-Dual TD 保留 V 与 U 双表，互相提供无偏更新目标。</p>
+        </div>
+
+        <!-- Animated SVG Pipeline -->
+        <div class="card pipeline-card reveal">
+          <svg class="pipeline-svg" viewBox="0 0 920 215" role="img" aria-label="Coupled-Dual TD 双向数据流图">
+            <defs>
+              <marker id="arr-sky" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#4db8ff"/>
+              </marker>
+              <marker id="arr-coral" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#ff7a66"/>
+              </marker>
+              <marker id="arr-teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#34d399"/>
+              </marker>
+            </defs>
+
+            <!-- Node s -->
+            <rect x="44" y="68" width="150" height="72" rx="14" fill="#090d16" stroke="rgba(148,163,184,0.35)" stroke-width="1.5"/>
+            <text x="119" y="99" fill="#eef2f8" font-size="16" font-weight="700" text-anchor="middle" font-family="Georgia,serif" font-style="italic">s</text>
+            <text x="119" y="121" fill="#9fb0c7" font-size="12" text-anchor="middle">更新 A：V(s)</text>
+
+            <!-- Node s' -->
+            <rect x="372" y="68" width="176" height="72" rx="14" fill="rgba(77,184,255,0.08)" stroke="#4db8ff" stroke-width="1.6"/>
+            <text x="460" y="99" fill="#4db8ff" font-size="16" font-weight="700" text-anchor="middle" font-family="Georgia,serif" font-style="italic">s′ = f(s, a)</text>
+            <text x="460" y="121" fill="#9fb0c7" font-size="12" text-anchor="middle">更新 B：U(s′)</text>
+
+            <!-- Node s'' -->
+            <rect x="720" y="68" width="156" height="72" rx="14" fill="rgba(255,122,102,0.08)" stroke="#ff7a66" stroke-width="1.6"/>
+            <text x="798" y="99" fill="#ff7a66" font-size="15" font-weight="700" text-anchor="middle" font-family="Georgia,serif" font-style="italic">s″, r_sto</text>
+            <text x="798" y="121" fill="#9fb0c7" font-size="12" text-anchor="middle">只查 1 次 V(s″)</text>
+
+            <!-- Forward edges -->
+            <line x1="194" y1="104" x2="365" y2="104" stroke="#4db8ff" stroke-width="2" marker-end="url(#arr-sky)"/>
+            <text x="280" y="94" fill="#4db8ff" font-size="11.5" font-weight="600" text-anchor="middle">① 算 q_max，选 a</text>
+            <text x="280" y="122" fill="#64748b" font-size="10.5" text-anchor="middle">白盒 f 已知 · 4 次查 U</text>
+
+            <line x1="548" y1="104" x2="713" y2="104" class="flow-dash" stroke="#ff7a66" stroke-width="2" marker-end="url(#arr-coral)"/>
+            <text x="630" y="94" fill="#ff7a66" font-size="11.5" font-weight="600" text-anchor="middle">③ 未知 P 采样</text>
+            <text x="630" y="122" fill="#64748b" font-size="10.5" text-anchor="middle">黑盒环境转移</text>
+
+            <!-- Feedback A: s' -> s -->
+            <path d="M 430 68 Q 280 12 135 64" fill="none" class="flow-dash" stroke="#34d399" stroke-width="2" marker-end="url(#arr-teal)"/>
+            <text x="282" y="25" fill="#34d399" font-size="11.5" font-weight="600" text-anchor="middle">② 确定性备份：q_max 写回 V(s)（0 额外查表）</text>
+
+            <!-- Feedback B: s'' -> s' -->
+            <path d="M 785 140 Q 630 198 485 144" fill="none" class="flow-dash-slow" stroke="#f5b942" stroke-width="2" marker-end="url(#arr-coral)"/>
+            <text x="635" y="190" fill="#f5b942" font-size="11.5" font-weight="600" text-anchor="middle">④ 纯期望备份：r_sto + γV(s″) 写回 U(s′)（无 max！）</text>
+          </svg>
+        </div>
+
+        <div class="grid-2 reveal">
+          <article class="card step-card top-sky">
+            <div class="step-tag">Algorithm 1 · Single Table U</div>
+            <h3>Post-Decision TD（TD-Afterstate）</h3>
+            <p>直接对复合算子 𝒯<sub>post</sub> 做单样本随机近似，无需知道 P。但在更新前需要在 s″ 上虚拟遍历所有合法动作。</p>
+            <div class="eq-well">
+              U(s′) ← U(s′) + α [ y − U(s′) ]<br>
+              <span class="sub">y = r<sub>sto</sub> + γ max<sub>a′∈𝒜(s″)</sub> [ r<sub>det</sub>(s″,a′) + U(f(s″,a′)) ]</span>
+            </div>
+          </article>
+          <article class="card step-card top-teal">
+            <div class="step-tag">Algorithm 2 · Dual Tables V &amp; U</div>
+            <h3>Coupled-Dual TD</h3>
+            <p>保留耦合方程组，同一物理步执行两次互补更新：更新 A 复用选动作时的 q<sub>max</sub>（0 额外查询），更新 B 只查一次 V(s″)。</p>
+            <div class="eq-well">
+              V(s) ← V(s) + α<sub>V</sub> [ q<sub>max</sub> − V(s) ]<br>
+              U(s′) ← U(s′) + α<sub>U</sub> [ r<sub>sto</sub> + γ V(s″) − U(s′) ]
+            </div>
+          </article>
+        </div>
+
+        <!-- Interactive Lookup-Cost Slider -->
+        <div class="card lookup-card reveal">
+          <div>
+            <p class="kicker teal" style="margin-bottom:6px;">Interactive · Single-Step Lookup Cost</p>
+            <h3 style="margin:0 0 8px;font-size:18px;">当动作空间变大时，省下的前瞻有多可观？</h3>
+            <p class="note-sm" style="margin:0 0 18px;" id="lookup-saving">
+              相比 Post-Decision TD（算法 1），Coupled-Dual TD 将单步查表从 <strong>8</strong> 降到 <strong>5</strong>，节省 <strong>38%</strong>。
+            </p>
+            <div class="slider-row">
+              <div class="slider-head">
+                <span>合法动作数 <span class="math">|𝒜(s)|</span></span>
+                <span class="val" id="val-actions">4</span>
+              </div>
+              <input class="sadl-range" id="slider-actions" type="range" min="2" max="48" value="4">
+            </div>
+            <div class="slider-row" style="margin-bottom:0;">
+              <div class="slider-head">
+                <span>随机分支规模 <span class="math">k</span>（如 2048 空格数）</span>
+                <span class="val coral" id="val-empty">14</span>
+              </div>
+              <input class="sadl-range coral" id="slider-empty" type="range" min="2" max="16" value="14">
+            </div>
+          </div>
+
+          <div class="bar-group">
+            <div class="bar-row">
+              <span class="bar-name">TD-State (需知 P)</span>
+              <div class="bar-track"><div class="bar-fill" id="bar-state" style="background:var(--coral);width:100%;"></div></div>
+              <span class="bar-num c-coral" id="num-state">113 次</span>
+            </div>
+            <div class="bar-row">
+              <span class="bar-name">Post-Decision TD</span>
+              <div class="bar-track"><div class="bar-fill" id="bar-after" style="background:var(--sky);width:18%;"></div></div>
+              <span class="bar-num c-sky" id="num-after">8 次</span>
+            </div>
+            <div class="bar-row">
+              <span class="bar-name">Coupled-Dual TD</span>
+              <div class="bar-track"><div class="bar-fill" id="bar-dual" style="background:var(--teal);width:10%;"></div></div>
+              <span class="bar-num c-teal" id="num-dual">5 次</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========================= 04 · Results ============================== -->
+    <section class="band" id="results">
+      <div class="wrap">
+        <div class="sec-head reveal">
+          <p class="kicker sky">04 · Empirical Results</p>
+          <h2>500,000 局训练后的<span class="c-sky">性能与开销</span></h2>
+          <p>30 次独立训练，报告均值 ± 95% 置信区间半宽；每次训练以 1,000 局最终评估，学习率 α = 0.0025，17 × 4-tuple n-tuple 网络。</p>
+        </div>
+
+        <div class="toolbar reveal">
+          <div class="seg-track" role="tablist" aria-label="结果展示方式">
+            <button class="seg-btn active" type="button" data-res-view="chart">Chart View</button>
+            <button class="seg-btn" type="button" data-res-view="table">Show as Table</button>
+          </div>
+          <div class="seg-track" role="tablist" aria-label="学习曲线切换">
+            <button class="seg-btn active" type="button" data-fig-tab="pds">Post-Decision 对比</button>
+            <button class="seg-btn" type="button" data-fig-tab="repro">论文复现曲线</button>
+          </div>
+        </div>
+
+        <!-- Chart View -->
+        <div class="chart-grid reveal" id="res-chart-view">
+          <div class="card">
+            <div class="chart-title">
+              <h3>Winning Rate ↑</h3>
+              <span>500k games · 30 runs</span>
+            </div>
+            <div class="bar-group">
+              <div class="bar-row">
+                <span class="bar-name">Q-Learning</span>
+                <div class="bar-track"><div class="bar-fill" style="width:47.57%;background:#64748b;"></div></div>
+                <span class="bar-num">0.4757</span>
+              </div>
+              <div class="bar-row">
+                <span class="bar-name">TD-State*</span>
+                <div class="bar-track"><div class="bar-fill" style="width:94.26%;background:var(--coral);"></div></div>
+                <span class="bar-num">0.9426</span>
+              </div>
+              <div class="bar-row">
+                <span class="bar-name">TD-Afterstate</span>
+                <div class="bar-track"><div class="bar-fill" style="width:90.33%;background:var(--sky);"></div></div>
+                <span class="bar-num c-sky">0.9033</span>
+              </div>
+              <div class="bar-row">
+                <span class="bar-name">Coupled Dual-TD</span>
+                <div class="bar-track"><div class="bar-fill" style="width:88.11%;background:var(--teal);"></div></div>
+                <span class="bar-num c-teal">0.8811</span>
+              </div>
+              <div class="bar-row">
+                <span class="bar-name">FC-CNN + Afterstate</span>
+                <div class="bar-track"><div class="bar-fill" style="width:96.30%;background:linear-gradient(90deg,var(--sky),var(--teal));"></div></div>
+                <span class="bar-num c-white">0.9630</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="chart-title">
+              <h3>Average Total Score ↑</h3>
+              <span>N-tuple methods (500k)</span>
+            </div>
+            <div class="bar-group">
+              <div class="bar-row">
+                <span class="bar-name">Q-Learning</span>
+                <div class="bar-track"><div class="bar-fill" style="width:29.7%;background:#64748b;"></div></div>
+                <span class="bar-num">20,395</span>
+              </div>
+              <div class="bar-row">
+                <span class="bar-name">TD-State*</span>
+                <div class="bar-track"><div class="bar-fill" style="width:100%;background:var(--coral);"></div></div>
+                <span class="bar-num">68,709</span>
+              </div>
+              <div class="bar-row">
+                <span class="bar-name">TD-Afterstate</span>
+                <div class="bar-track"><div class="bar-fill" style="width:74.6%;background:var(--sky);"></div></div>
+                <span class="bar-num c-sky">51,283</span>
+              </div>
+              <div class="bar-row">
+                <span class="bar-name">Coupled Dual-TD</span>
+                <div class="bar-track"><div class="bar-fill" style="width:68.0%;background:var(--teal);"></div></div>
+                <span class="bar-num c-teal">46,701</span>
+              </div>
+            </div>
+            <p class="note-sm" style="margin-top:16px;">注：FC-CNN + TD-Afterstate 达到 <strong>174,841.9</strong> 平均总分（GPU 训练，CPU process time 55,748 s）。</p>
+          </div>
+        </div>
+
+        <!-- Table View -->
+        <div class="card table-wrap hidden" id="res-table-view">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>方法</th>
+                <th>未知 P 可运行</th>
+                <th>胜率 ↑</th>
+                <th>平均总分 ↑</th>
+                <th>CPU 时间</th>
+                <th>单步查表</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Q-Learning</td>
+                <td><span class="badge sky">能</span></td>
+                <td>0.4757 <span class="pm">± 0.0065</span></td>
+                <td>20,394.8 <span class="pm">± 154.8</span></td>
+                <td>191.1 s <span class="pm">± 6.3 s</span></td>
+                <td>8</td>
+              </tr>
+              <tr>
+                <td>TD-State (2014)</td>
+                <td><span class="badge coral">失败</span></td>
+                <td>0.9426 <span class="pm">± 0.0035</span></td>
+                <td>68,708.8 <span class="pm">± 986.8</span></td>
+                <td>1,937.5 s <span class="pm">± 139.4 s</span></td>
+                <td>≈ 112</td>
+              </tr>
+              <tr class="row-hi">
+                <td>TD-Afterstate <span class="badge sky">算法 1</span></td>
+                <td><span class="badge sky">能</span></td>
+                <td class="c-sky">0.9033 <span class="pm">± 0.0077</span></td>
+                <td>51,282.7 <span class="pm">± 633.1</span></td>
+                <td>467.5 s <span class="pm">± 12.2 s</span></td>
+                <td>8</td>
+              </tr>
+              <tr class="row-hi">
+                <td>Coupled Dual-TD <span class="badge teal">算法 2</span></td>
+                <td><span class="badge teal">能</span></td>
+                <td class="c-teal">0.8811 <span class="pm">± 0.0050</span></td>
+                <td>46,701.4 <span class="pm">± 879.1</span></td>
+                <td class="c-teal">398.0 s <span class="pm">± 11.5 s</span></td>
+                <td class="c-teal">5</td>
+              </tr>
+              <tr>
+                <td>FC-CNN + Afterstate</td>
+                <td><span class="badge sky">能</span></td>
+                <td class="c-white">0.9630</td>
+                <td class="c-white">174,841.9</td>
+                <td>55,748.0 s <span class="pm">CPU only</span></td>
+                <td>—</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- Learning Curve Figures (rendered cleanly inside white wells) -->
+        <div class="fig-grid reveal" id="fig-pds">
+          <figure class="fig-card" style="margin:0;">
+            <div class="fig-well"><img src="./online/figures/pds_winning_rate.png" alt="Post-Decision TD 与 Coupled Dual-TD 胜率学习曲线" loading="lazy"></div>
+            <figcaption class="fig-cap">Post-Decision TD vs Coupled Dual-TD · 胜率 <span>30 runs · 95% CI</span></figcaption>
+          </figure>
+          <figure class="fig-card" style="margin:0;">
+            <div class="fig-well"><img src="./online/figures/pds_total_score.png" alt="Post-Decision TD 与 Coupled Dual-TD 平均总分学习曲线" loading="lazy"></div>
+            <figcaption class="fig-cap">Post-Decision TD vs Coupled Dual-TD · 总分 <span>30 runs · 95% CI</span></figcaption>
+          </figure>
+        </div>
+
+        <div class="fig-grid hidden" id="fig-repro">
+          <figure class="fig-card" style="margin:0;">
+            <div class="fig-well"><img src="./online/figures/repro_winning_rate.png" alt="2048 论文复现胜率学习曲线" loading="lazy"></div>
+            <figcaption class="fig-cap">2048 论文复现 · 胜率曲线 <span>500k games</span></figcaption>
+          </figure>
+          <figure class="fig-card" style="margin:0;">
+            <div class="fig-well"><img src="./online/figures/repro_total_score.png" alt="2048 论文复现平均总分学习曲线" loading="lazy"></div>
+            <figcaption class="fig-cap">2048 论文复现 · 平均总分曲线 <span>500k games</span></figcaption>
+          </figure>
+        </div>
+
+        <div class="stat-row reveal">
+          <div class="stat-card">
+            <div class="sv c-coral">0.4757 → 0.9033</div>
+            <div class="sd">显式利用已知滑动规则 f 后，n-tuple 胜率相对 Q-Learning 提升近一倍。</div>
+          </div>
+          <div class="stat-card">
+            <div class="sv c-sky">2.6× faster</div>
+            <div class="sd">论文复现表中，TD-Afterstate（740.4s）比枚举期望的 TD-State（1,937.5s）快约 2.6 倍。</div>
+          </div>
+          <div class="stat-card">
+            <div class="sv c-teal">−14.9% CPU time</div>
+            <div class="sd">同设置 6 进程并行对比中，Coupled Dual-TD（398.0s）快于 TD-Afterstate（467.5s）。</div>
+          </div>
+        </div>
+
+        <p class="note-sm">
+          * TD-State 依赖已知外生分布 P 枚举全部空格与 2/4 概率；若 P 未知则无法决策。
+          以上数据均取自 <a href="./agent-space/final/final.pdf">final.pdf</a>，其中 Q-Learning / TD-State 为论文复现表数据，TD-Afterstate / Coupled Dual-TD 的 467.5s / 398.0s 为 post-decision 并行对照实验数据。
+        </p>
+      </div>
+    </section>
+
+    <!-- ========================= 05 · Play Online ========================== -->
+    <section class="band alt" id="play">
+      <div class="wrap">
+        <div class="cta-banner reveal">
+          <div>
+            <p class="kicker teal" style="margin-bottom:8px;">05 · Live Browser Demo</p>
+            <h2>在浏览器里亲手玩，或看 AI 实时落子</h2>
+            <p>纯前端静态部署：包含已导出的 TD-Afterstate n-tuple 权重（<code>online/data/</code>），手动体验 2048，或切换「自动」实时观察模型推理与得分曲线。</p>
+          </div>
+          <a class="pill-btn primary lg" href="./online/">进入在线游戏 →</a>
+        </div>
+      </div>
+    </section>
+
+    <!-- =========================== Citation ================================ -->
+    <section class="band" id="citation">
+      <div class="wrap">
+        <div class="sec-head reveal">
+          <p class="kicker">Citation &amp; References</p>
+          <h2>引用与参考资料</h2>
+          <p>本项目复现了 Szubert &amp; Jaśkowski (2014)，并结合 Powell 的 Post-Decision State 思想给出双价值对偶算法。</p>
+        </div>
+
+        <div class="bib-card reveal">
+          <div class="bib-head">
+            <span>BibTeX</span>
+            <button class="pill-btn copy-btn" type="button" id="copy-bib">Copy</button>
+          </div>
+          <pre class="bib-pre" id="bib-text">@misc{rl2048game_pdstd_2026,
+  title  = {Post-Decision-State Temporal Difference: From 2048 N-Tuple Reproduction to Coupled-Dual TD},
+  author = {RL-2048Game Project},
+  year   = {2026},
+  url    = {https://github.com/isKage/RL-2048Game}
+}</pre>
+        </div>
+      </div>
+    </section>
   </main>
 
-  <footer class="wrap site-footer">
-    <span>2048 · RL Playground — GitHub Pages 静态版 · 推理全部在浏览器本地完成</span>
-    <span class="footer-links">
-      <a href="./online/">在线游戏</a>
-      <a href="https://github.com/isKage/RL-2048Game" target="_blank" rel="noopener noreferrer">GitHub 仓库 ↗</a>
-      <a href="https://github.com/isKage/RL-2048Game/blob/main/online/README.md" target="_blank" rel="noopener noreferrer">部署文档 ↗</a>
-    </span>
+  <footer class="footer">
+    <div class="wrap footer-inner">
+      <span><strong class="c-sky">PDS</strong>-<strong class="c-coral">TD</strong> · RL-2048Game · GitHub Pages</span>
+      <div class="footer-links">
+        <a href="./online/">在线 2048</a>
+        <a href="./agent-space/final/final.pdf">完整报告</a>
+        <a href="./presentation/slide.pdf">汇报 Slides</a>
+        <a href="https://github.com/isKage/RL-2048Game" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
+      </div>
+    </div>
   </footer>
 
-  <noscript>
-    <div class="wrap" style="padding:20px 0;color:var(--ink-2)">这个页面的训练曲线与主题切换需要 JavaScript；在线游戏也需要开启 JavaScript。</div>
-  </noscript>
-
-  <script>
-    (function () {
-      "use strict";
-
-      var root = document.documentElement;
-      var $ = function (id) { return document.getElementById(id); };
-      var themeBtn = $("theme-toggle");
-
-      function cssVar(name, fallback) {
-        var value = getComputedStyle(root).getPropertyValue(name).trim();
-        return value || fallback;
-      }
-
-      function formatInt(value) {
-        return Math.round(Number(value) || 0).toLocaleString("en-US");
-      }
-
-      /* ---------------------------- theme toggle -------------------------- */
-      function repaintCharts() {
-        if (window.__charts) window.__charts.forEach(function (chart) { chart.redraw(); });
-      }
-      if (themeBtn) {
-        themeBtn.addEventListener("click", function () {
-          var next = root.dataset.theme === "dark" ? "light" : "dark";
-          root.dataset.theme = next;
-          try { localStorage.setItem("rl2048.home.theme", next); } catch (error) { /* ignore */ }
-          repaintCharts();
-        });
-      }
-
-      /* --------------------------- reveal on scroll ----------------------- */
-      var revealEls = Array.prototype.slice.call(document.querySelectorAll(".reveal"));
-      if ("IntersectionObserver" in window) {
-        var observer = new IntersectionObserver(function (entries) {
-          entries.forEach(function (entry) {
-            if (entry.isIntersecting) {
-              entry.target.classList.add("in");
-              observer.unobserve(entry.target);
-            }
-          });
-        }, { rootMargin: "0px 0px -8% 0px", threshold: 0.06 });
-        revealEls.forEach(function (el) { observer.observe(el); });
-      } else {
-        revealEls.forEach(function (el) { el.classList.add("in"); });
-      }
-
-      /* ------------------------------ copy code --------------------------- */
-      document.querySelectorAll(".copy-btn").forEach(function (button) {
-        button.addEventListener("click", function () {
-          var text = button.getAttribute("data-copy") || "";
-          var done = function () {
-            var old = button.textContent;
-            button.textContent = "已复制";
-            window.setTimeout(function () { button.textContent = old; }, 1600);
-          };
-          if (navigator.clipboard && navigator.clipboard.writeText) {
-            navigator.clipboard.writeText(text).then(done, function () { /* ignore */ });
-          }
-        });
-      });
-
-      /* ------------------------------ charts ------------------------------ */
-      var charts = [];
-      window.__charts = charts;
-
-      function niceCeil(value) {
-        if (!(value > 0)) return 1;
-        var exp = Math.floor(Math.log10(value));
-        var base = Math.pow(10, exp);
-        var frac = value / base;
-        var nice = frac <= 1 ? 1 : frac <= 1.5 ? 1.5 : frac <= 2 ? 2 : frac <= 2.5 ? 2.5 : frac <= 3 ? 3 : frac <= 4 ? 4 : frac <= 5 ? 5 : frac <= 6 ? 6 : frac <= 8 ? 8 : 10;
-        return nice * base;
-      }
-
-      function makeChart(canvas, points, opts) {
-        var ctx = canvas.getContext("2d");
-        var state = { points: points, opts: opts };
-        function redraw() {
-          var rect = canvas.getBoundingClientRect();
-          var width = Math.max(240, rect.width || canvas.clientWidth || 420);
-          var height = Math.max(160, rect.height || canvas.clientHeight || 248);
-          var dpr = Math.min(2, window.devicePixelRatio || 1);
-          canvas.width = Math.round(width * dpr);
-          canvas.height = Math.round(height * dpr);
-          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-          ctx.clearRect(0, 0, width, height);
-
-          var data = points.points;
-          var opt = points.opts;
-          var pad = { left: opt.left || 46, right: 14, top: 14, bottom: 26 };
-          var plotW = width - pad.left - pad.right;
-          var plotH = height - pad.top - pad.bottom;
-
-          var xMax = opt.xMax || data[data.length - 1][0];
-          var yMax = opt.yMax;
-          var yMin = opt.yMin || 0;
-          if (yMax == null) {
-            yMax = data.reduce(function (m, p) { return Math.max(m, p[1]); }, 0) * 1.06;
-            yMax = opt.ceil ? opt.ceil(yMax) : niceCeil(yMax);
-          }
-
-          var textColor = cssVar("--chart-text", "rgba(120,125,150,.6)");
-          var strong = cssVar("--chart-strong", "#3d4568");
-          var accent = cssVar("--accent", "#5f63e0");
-          var accent2 = cssVar("--accent-2", "#4b82e4");
-          var gridLine = cssVar("--grid-line", "rgba(0,0,0,.1)");
-
-          ctx.font = '11px -apple-system, "Segoe UI", "PingFang SC", sans-serif';
-          ctx.textBaseline = "middle";
-
-          // horizontal grid + y labels
-          var tickCount = 4;
-          for (var i = 0; i <= tickCount; i += 1) {
-            var ratio = i / tickCount;
-            var y = pad.top + plotH * (1 - ratio);
-            var value = yMin + (yMax - yMin) * ratio;
-            ctx.strokeStyle = gridLine;
-            ctx.lineWidth = 1;
-            ctx.beginPath();
-            ctx.moveTo(pad.left, Math.round(y) + 0.5);
-            ctx.lineTo(width - pad.right, Math.round(y) + 0.5);
-            ctx.stroke();
-            ctx.fillStyle = textColor;
-            ctx.textAlign = "right";
-            ctx.fillText(opt.yFormat(value), pad.left - 8, y);
-          }
-
-          // x ticks
-          var xTicks = width < 380 ? 2 : 5;
-          for (var j = 0; j <= xTicks; j += 1) {
-            var xr = j / xTicks;
-            var x = pad.left + plotW * xr;
-            ctx.fillStyle = textColor;
-            ctx.textAlign = j === 0 ? "left" : j === xTicks ? "right" : "center";
-            ctx.fillText(opt.xFormat(xMax * xr), x, height - 10);
-          }
-
-          // curve
-          ctx.save();
-          ctx.beginPath();
-          ctx.rect(pad.left, pad.top - 2, plotW, plotH + 4);
-          ctx.clip();
-
-          var coords = data.map(function (p) {
-            return [
-              pad.left + plotW * (p[0] / xMax),
-              pad.top + plotH * (1 - (p[1] - yMin) / (yMax - yMin)),
-            ];
-          });
-
-          var fill = ctx.createLinearGradient(0, pad.top, 0, pad.top + plotH);
-          fill.addColorStop(0, "rgba(113, 108, 235, 0.30)");
-          fill.addColorStop(1, "rgba(113, 108, 235, 0.02)");
-          ctx.beginPath();
-          ctx.moveTo(coords[0][0], pad.top + plotH);
-          coords.forEach(function (c, index) {
-            if (index === 0) ctx.lineTo(c[0], c[1]);
-            else {
-              var prev = coords[index - 1];
-              var mx = (prev[0] + c[0]) / 2;
-              ctx.bezierCurveTo(mx, prev[1], mx, c[1], c[0], c[1]);
-            }
-          });
-          ctx.lineTo(coords[coords.length - 1][0], pad.top + plotH);
-          ctx.closePath();
-          ctx.fillStyle = fill;
-          ctx.fill();
-
-          var stroke = ctx.createLinearGradient(pad.left, 0, width - pad.right, 0);
-          stroke.addColorStop(0, accent);
-          stroke.addColorStop(1, accent2);
-          ctx.beginPath();
-          coords.forEach(function (c, index) {
-            if (index === 0) ctx.moveTo(c[0], c[1]);
-            else {
-              var prev = coords[index - 1];
-              var mx = (prev[0] + c[0]) / 2;
-              ctx.bezierCurveTo(mx, prev[1], mx, c[1], c[0], c[1]);
-            }
-          });
-          ctx.strokeStyle = stroke;
-          ctx.lineWidth = 2.4;
-          ctx.lineJoin = "round";
-          ctx.lineCap = "round";
-          ctx.stroke();
-          ctx.restore();
-
-          // endpoint
-          var last = coords[coords.length - 1];
-          ctx.beginPath();
-          ctx.arc(last[0], last[1], 7, 0, Math.PI * 2);
-          ctx.fillStyle = "rgba(113, 108, 235, 0.18)";
-          ctx.fill();
-          ctx.beginPath();
-          ctx.arc(last[0], last[1], 4, 0, Math.PI * 2);
-          ctx.fillStyle = accent;
-          ctx.fill();
-          ctx.lineWidth = 2;
-          ctx.strokeStyle = cssVar("--glass-strong", "rgba(255,255,255,.7)");
-          ctx.stroke();
-
-          ctx.fillStyle = strong;
-          ctx.font = '600 11px -apple-system, "Segoe UI", "PingFang SC", sans-serif';
-          ctx.textAlign = "right";
-          ctx.textBaseline = "bottom";
-          ctx.fillText(opt.endLabel || "", last[0], Math.max(last[1] - 10, 15));
-        }
-        var handle = { redraw: redraw };
-        charts.push(handle);
-        redraw();
-        return handle;
-      }
-
-      function drawCharts(manifest) {
-        var history = manifest.history || [];
-        if (!history.length) return;
-        var winPoints = history.map(function (row) { return [row[0], row[1]]; });
-        var scorePoints = history.map(function (row) { return [row[0], row[2]]; });
-
-        makeChart($("win-chart"), { points: winPoints, opts: {
-          yMin: 0, yMax: 1,
-          yFormat: function (v) { return Math.round(v * 100) + "%"; },
-          xFormat: function (v) { return v === 0 ? "0" : Math.round(v / 1000) + "k"; },
-          endLabel: (winPoints[winPoints.length - 1][1] * 100).toFixed(1) + "%",
-        } });
-        makeChart($("score-chart"), { points: scorePoints, opts: {
-          yMin: 0,
-          yFormat: function (v) { return v >= 1000 ? Math.round(v / 1000) + "k" : String(Math.round(v)); },
-          xFormat: function (v) { return v === 0 ? "0" : Math.round(v / 1000) + "k"; },
-          endLabel: formatInt(scorePoints[scorePoints.length - 1][1]),
-        } });
-
-        var resizeTimer = null;
-        window.addEventListener("resize", function () {
-          window.clearTimeout(resizeTimer);
-          resizeTimer = window.setTimeout(repaintCharts, 160);
-        });
-      }
-
-      function fillDistribution(manifest) {
-        var evaluation = manifest.evaluation || manifest.model || {};
-        var distribution = evaluation.max_tile_distribution;
-        if (!Array.isArray(distribution) || !distribution.length) return;
-        var container = $("dist-rows");
-        container.innerHTML = "";
-        distribution.slice().sort(function (a, b) { return b.max_tile - a.max_tile; }).forEach(function (item) {
-          var row = document.createElement("div");
-          row.className = "dist-row" + (item.max_tile >= 4096 ? " is-top" : "");
-          var tile = document.createElement("span");
-          tile.className = "dist-tile";
-          tile.textContent = String(item.max_tile);
-          var track = document.createElement("div");
-          track.className = "dist-track";
-          var fill = document.createElement("div");
-          fill.className = "dist-fill";
-          track.appendChild(fill);
-          var value = document.createElement("span");
-          value.className = "dist-value";
-          var strong = document.createElement("b");
-          strong.textContent = (item.fraction * 100).toFixed(1) + "%";
-          value.appendChild(strong);
-          value.appendChild(document.createTextNode(formatInt(item.count) + " 局"));
-          row.appendChild(tile); row.appendChild(track); row.appendChild(value);
-          container.appendChild(row);
-          requestAnimationFrame(function () {
-            fill.style.width = Math.min(100, item.fraction * 100).toFixed(1) + "%";
-          });
-        });
-      }
-
-      function applyManifest(manifest) {
-        if (!manifest) return;
-        var model = manifest.model || {};
-        if (model.win_rate != null) {
-          $("stat-win").textContent = (model.win_rate * 100).toFixed(1) + "%";
-          $("win-badge").textContent = (model.win_rate * 100).toFixed(1) + "%";
-        }
-        if (model.mean_score != null) {
-          $("stat-score").textContent = formatInt(model.mean_score);
-          $("score-badge").textContent = formatInt(model.mean_score);
-        }
-        if (model.mean_moves != null) $("stat-moves").textContent = formatInt(model.mean_moves);
-        if (model.max_tile != null) $("stat-tile").textContent = formatInt(model.max_tile);
-        fillDistribution(manifest);
-        drawCharts(manifest);
-      }
-
-      fetch("./online/data/model.json", { cache: "no-cache" })
-        .then(function (response) {
-          if (!response.ok) throw new Error("HTTP " + response.status);
-          return response.json();
-        })
-        .then(applyManifest)
-        .catch(function () {
-          $("chart-error").hidden = false;
-        });
-    })();
-  </script>
+  <script src="./online/landing.js"></script>
 </body>
 </html>
