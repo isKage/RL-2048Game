@@ -1,0 +1,1790 @@
+\documentclass[UTF8,a4paper,11pt]{ctexart}
+\usepackage[margin=2.1cm]{geometry}
+\usepackage{amsmath,amssymb,bm, amsthm}
+\usepackage{booktabs,array,float}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,calc,fit,backgrounds}
+\usepackage[most]{tcolorbox}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\usepackage[hidelinks]{hyperref}
+
+
+
+
+% --==--
+
+% ---------------- boxes ----------------
+\newtcolorbox{thm}[1][算子性质]{enhanced,breakable,colback=amber!6,colframe=amber,
+  fonttitle=\bfseries,title={#1},arc=2mm,boxrule=0.8pt,left=2mm,right=2mm,top=1mm,bottom=1mm}
+% --==--
+
+\setlength{\parskip}{3pt}
+\linespread{1.18}
+
+% ---------------- colors ----------------
+\definecolor{navy}{HTML}{162D4C}
+\definecolor{teal}{HTML}{0F766E}
+\definecolor{amber}{HTML}{D97706}
+\definecolor{crimson}{HTML}{BE123C}
+\definecolor{soft}{HTML}{F1F5F9}
+\definecolor{tempty}{HTML}{CDC1B4}
+\definecolor{tbg}{HTML}{BBADA0}
+\definecolor{ttwo}{HTML}{EEE4DA}
+\definecolor{tfour}{HTML}{EDE0C8}
+\definecolor{teight}{HTML}{F2B179}
+\definecolor{tbig}{HTML}{F59563}
+
+% ---------------- boxes ----------------
+\newtcolorbox{idea}[1][核心直觉]{enhanced,breakable,colback=teal!5,colframe=teal,
+  fonttitle=\bfseries,title=#1,arc=2mm,boxrule=0.8pt,left=2mm,right=2mm,top=1mm,bottom=1mm}
+\newtcolorbox{warn}[1][初学者易错]{enhanced,breakable,colback=crimson!4,colframe=crimson,
+  fonttitle=\bfseries,title=#1,arc=2mm,boxrule=0.8pt,left=2mm,right=2mm,top=1mm,bottom=1mm}
+\newtcolorbox{flow}[1][数据流动（按时间顺序）]{enhanced,breakable,colback=navy!3,colframe=navy,
+  fonttitle=\bfseries,title=#1,arc=2mm,boxrule=0.8pt,left=2mm,right=2mm,top=1mm,bottom=1mm}
+\newtcolorbox{example}[1][数值演算]{enhanced,breakable,colback=amber!6,colframe=amber,
+  fonttitle=\bfseries,title=#1,arc=2mm,boxrule=0.8pt,left=2mm,right=2mm,top=1mm,bottom=1mm}
+
+% step badge
+\newcommand{\stp}[1]{\tikz[baseline=(c.base)]\node[circle,fill=amber,text=white,font=\scriptsize\bfseries,inner sep=1.2pt,minimum size=13pt](c){#1};}
+\newcommand{\E}{\mathbb{E}}
+
+% pseudocode tweaks
+\algrenewcommand\algorithmicrequire{\textbf{输入：}}
+\algrenewcommand\algorithmicensure{\textbf{输出：}}
+\algnewcommand{\LineComment}[1]{\State \textcolor{teal}{$\triangleright$ #1}}
+\algrenewcommand{\algorithmiccomment}[1]{\hfill\textcolor{teal}{$\triangleright$ #1}}
+\floatname{algorithm}{算法}
+
+% ---------------- 2048 board macro ----------------
+% \board{(x,y)}{16 comma-separated values, 0 = empty}{highlight index (0..15) or -1}
+\def\ts{0.46}
+\newcommand{\board}[3]{%
+  \begin{scope}[shift={#1}]
+    \fill[tbg,rounded corners=2pt] (-0.06,0.06) rectangle (4*\ts+0.06,-4*\ts-0.06);
+    \foreach \v [count=\i from 0] in {#2} {
+      \pgfmathtruncatemacro{\row}{floor(\i/4)}
+      \pgfmathtruncatemacro{\col}{mod(\i,4)}
+      \ifnum\v=0 \def\tc{tempty}\else\ifnum\v=2 \def\tc{ttwo}\else\ifnum\v=4 \def\tc{tfour}\else\ifnum\v=8 \def\tc{teight}\else\def\tc{tbig}\fi\fi\fi\fi
+      \ifnum\i=#3
+        \node[fill=\tc,draw=crimson,line width=1.2pt,minimum size=\ts cm-2.4pt,inner sep=0pt,rounded corners=1pt,font=\scriptsize\bfseries]
+          at (\col*\ts+\ts/2,-\row*\ts-\ts/2) {\ifnum\v>0 \v\fi};
+      \else
+        \node[fill=\tc,minimum size=\ts cm-2pt,inner sep=0pt,rounded corners=1pt,font=\scriptsize\bfseries,text=black!75]
+          at (\col*\ts+\ts/2,-\row*\ts-\ts/2) {\ifnum\v>0 \v\fi};
+      \fi
+    }
+  \end{scope}}
+
+\tikzset{
+  box/.style={draw=navy,rounded corners=3pt,fill=white,align=center,minimum height=1.05cm,minimum width=1.55cm,font=\small,line width=0.8pt},
+  hbox/.style={box,draw=teal,fill=teal!8},
+  ubox/.style={box,draw=amber,fill=amber!10,minimum width=2cm},
+  flowarr/.style={-{Stealth[length=2.4mm]},line width=0.9pt,navy},
+  updarr/.style={-{Stealth[length=2.4mm]},line width=1.1pt,amber,dashed},
+  num/.style={circle,fill=amber,text=white,font=\scriptsize\bfseries,inner sep=1.2pt,minimum size=13pt},
+  lbl/.style={font=\footnotesize,align=center,text=navy}
+}
+\tikzset{
+  rbox/.style={box,draw=crimson,fill=crimson!6},
+  stoarr/.style={-{Stealth[length=2.3mm]},line width=0.9pt,crimson,densely dashed},
+  updteal/.style={-{Stealth[length=2.3mm]},line width=1.05pt,teal,dashed},
+}
+
+\title{\vspace{-2em}\textbf{Post-Decision-State Temporal-Difference, PDS-TD}\\[4pt]
+\large TD (SARSA, Q-Learning), TD-State and TD-Afterstate (PDS-TD)}
+\author{}
+\date{}
+
+\begin{document}
+\maketitle
+\vspace{-1.5em}
+
+% =====================================================================
+\section{Reinforce Learning Foundations}
+% =====================================================================
+
+强化学习研究的是一个循环：\textbf{智能体（agent）}看到\textbf{状态} $S_t$，选择\textbf{动作} $A_t$，
+\textbf{环境（environment）}返回\textbf{奖励} $R_{t+1}$ 和\textbf{下一个状态} $S_{t+1}$，如此反复，直到游戏结束。
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+  \node[box,minimum width=2.6cm] (ag) {智能体\\\footnotesize（策略 $\pi$）};
+  \node[box,minimum width=2.6cm,right=4.2cm of ag] (env) {环境\\\footnotesize（游戏规则）};
+  \draw[flowarr] (ag.north) to[bend left=22] node[lbl,above]{动作 $A_t$} (env.north);
+  \draw[flowarr] (env.south) to[bend left=22] node[lbl,below]{奖励 $R_{t+1}$，新状态 $S_{t+1}$} (ag.south);
+\end{tikzpicture}
+\caption{强化学习的交互循环。下标 $t$ 是“第几步”。注意奖励记作 $R_{t+1}$：它是执行 $A_t$ \emph{之后}才拿到的。}
+\end{figure}
+
+我们关心的是“从现在起，未来总共能拿多少奖励”，称为\textbf{回报（return）}：
+\begin{equation}
+G_t = R_{t+1} + \gamma R_{t+2} + \gamma^2 R_{t+3} + \cdots = R_{t+1} + \gamma G_{t+1}
+,\qquad 0\le\gamma\le 1 .
+\end{equation}
+$\gamma$ 是折扣因子：越小越“短视”。
+
+为了做决策，我们希望知道两类“价值”：
+\begin{itemize}[leftmargin=2em,itemsep=1pt]
+  \item \textbf{状态价值} $V(s)$：站在状态 $s$，往后平均能拿多少回报。
+  \[
+  V^\pi(s) = \E_\pi(G_t \mid S_t = s)
+  \]
+  \item \textbf{动作价值} $Q(s,a)$：在状态 $s$ 先做动作 $a$，往后平均能拿多少回报。
+  \[
+  Q^\pi(s,a) = \E_\pi(G_t \mid S_t = s, A_t = a)
+  \]
+\end{itemize}
+其中 $\pi = \pi(a \mid s)$ 为策略。不难发现
+$
+V^\pi(s) = \E_{a \sim \pi(\cdot \mid s)}[Q^\pi(s,a)]
+$。
+
+在 $V^\pi(s)$ 带入 $G_t$ 的递推式, 不难发现推出 Bellman 期望公式。
+\begin{idea}[Bellman expectation equation]
+  \begin{equation}
+    V^\pi(s) = \E_\pi[R_{t+1} + \gamma V^\pi(S_{t+1}) \mid S_t = s]
+  \end{equation}
+\end{idea}
+
+其他相关结论，这里不推导，直接给出结论：
+% 补充相关基础结论
+
+\begin{idea}[Bellman expectation equation for $Q$]
+\begin{equation}
+Q^\pi(s,a)
+=
+\E_\pi\left[
+R_{t+1}+\gamma Q^\pi(S_{t+1},A_{t+1})
+\mid S_t=s,A_t=a
+\right].
+\end{equation}
+\end{idea}
+
+\begin{idea}[Bellman optimality equation]
+\begin{equation}
+V^*(s)
+= \max_\pi V^\pi(s) \\[4pt]
+= \max_a \E\left[
+R_{t+1}+\gamma V^*(S_{t+1})
+\mid S_t=s,A_t=a
+\right]
+\end{equation}
+\begin{equation}
+Q^*(s,a)
+= \E\left[
+R_{t+1}+\gamma \max_{a'}Q^*(S_{t+1},a')
+\mid S_t=s,A_t=a
+\right].
+\end{equation}
+\end{idea}
+
+% =====================================================================
+\section{Temporal Difference}
+% =====================================================================
+
+\subsection{TD(0) 更新公式}
+
+\begin{equation}\label{eq:td0}
+\boxed{\;V(S_t) \;\leftarrow\; V(S_t) + \alpha\,\big[\,\underbrace{R_{t+1} + \gamma V(S_{t+1})}_{\text{TD 目标}} - V(S_t)\,\big]\;}
+\end{equation}
+\begin{itemize}[leftmargin=2em,itemsep=1pt]
+  \item 方括号里的量 $\delta_t = R_{t+1} + \gamma V(S_{t+1}) - V(S_t)$ 称为 \textbf{TD 误差}：“新的看法”减去“旧的看法”。
+  \item $\alpha\in(0,1]$ 是\textbf{学习率}：每次只朝目标走一小步，不一下子完全相信新看法。
+  \item 若 $S_{t+1}$ 是终局（游戏结束），约定 $V(S_{t+1})=0$，因为之后不再有奖励。
+\end{itemize}
+
+\begin{flow}[TD(0) 的数据流动（按时间顺序）]
+\begin{center}
+\begin{tikzpicture}[node distance=1.25cm]
+  \node[box] (s) {$S_t$\\\footnotesize 当前状态};
+  \node[box,right=of s] (a) {$A_t$\\\footnotesize 按策略 $\pi$};
+  \node[box,right=of a] (r) {$R_{t+1},S_{t+1}$\\\footnotesize 环境返回};
+  \node[ubox,right=1.6cm of r] (u) {更新\\$V(S_t)$};
+  \draw[flowarr] (s) -- node[num,above=1pt]{1} (a);
+  \draw[flowarr] (a) -- node[num,above=1pt]{2} (r);
+  \draw[flowarr] (r) -- node[num,above=1pt]{3} (u);
+  \draw[updarr] (u.south) to[bend left=18] node[lbl,below]{\stp{4}\ 写回表格中 $S_t$ 那一格} (s.south);
+\end{tikzpicture}
+\end{center}
+\stp{1} 在 $S_t$ 按策略选动作 $A_t$；
+\stp{2} 环境执行，返回 $R_{t+1}$ 与 $S_{t+1}$；
+\stp{3} 查表得 $V(S_t)$、$V(S_{t+1})$，算出 $\delta_t$；
+\stp{4} 用式 \eqref{eq:td0} 改写 $V(S_t)$，然后令 $S_t\leftarrow S_{t+1}$ 进入下一步。
+\end{flow}
+
+\begin{algorithm}[H]
+\caption{TD(0) 策略评估（只估计 $V$，不改进策略）}
+\begin{algorithmic}[1]
+\Require 待评估的策略 $\pi$，学习率 $\alpha$，折扣 $\gamma$
+\State 任意初始化 $V(s)$，终局状态 $V(\text{终局})=0$
+\For{每一局游戏}
+  \State 初始化状态 $S$
+  \While{$S$ 不是终局}
+    \State $A \gets \pi(S)$ \Comment{\stp{1} 选动作}
+    \State 执行 $A$，观察 $R,\,S'$ \Comment{\stp{2} 环境返回}
+    \State $\delta \gets R + \gamma V(S') - V(S)$ \Comment{\stp{3} TD 误差}
+    \State $V(S) \gets V(S) + \alpha\,\delta$ \Comment{\stp{4} 更新}
+    \State $S \gets S'$
+  \EndWhile
+\EndFor
+\end{algorithmic}
+\end{algorithm}
+
+TD(0) 只能告诉我们“某个策略有多好”。
+要\emph{学会怎么玩}，需要估计 $Q(s,a)$ 并据此选动作，
+这就引出了 SARSA 与 Q-Learning。
+
+
+% =====================================================================
+\section{SARSA Algorithm}
+% =====================================================================
+
+\begin{idea}[一句话直觉]
+把 TD(0) 中的 $V(S)$ 换成 $Q(S,A)$，并且\textbf{下一步的价值用“我真正接下来要做的动作” $A_{t+1}$ 来计算}。
+\begin{equation}\label{eq:sarsa}
+\boxed{\;Q(S_t,A_t) \leftarrow Q(S_t,A_t) + \alpha\big[\,R_{t+1} + \gamma\, Q(S_{t+1},\textcolor{crimson}{A_{t+1}}) - Q(S_t,A_t)\,\big]\;}
+\end{equation}
+\end{idea}
+
+\begin{flow}[SARSA 的数据流动：五元组是怎样一个个产生的]
+\begin{center}
+\begin{tikzpicture}[node distance=0.95cm]
+  \node[box] (s) {$S_t$};
+  \node[box,right=of s] (a) {$A_t$};
+  \node[box,right=of a] (r) {$R_{t+1}$};
+  \node[box,right=of r] (s2) {$S_{t+1}$};
+  \node[hbox,right=of s2] (a2) {\textcolor{crimson}{$A_{t+1}$}};
+  \draw[flowarr] (s) -- node[num,above=1pt]{1} (a);
+  \draw[flowarr] (a) -- node[num,above=1pt]{2} (r);
+  \draw[flowarr] (r) -- node[num,above=1pt]{2} (s2);
+  \draw[flowarr] (s2) -- node[num,above=1pt]{3} (a2);
+  \node[ubox,below=1.1cm of r] (u) {\stp{4} \textbf{更新} $Q(S_t,A_t)$};
+  \draw[updarr] (a2.south) |- (u.east);
+  \draw[updarr] (r.south) -- (u.north);
+  \draw[updarr] (u.west) -| node[lbl,pos=0.25,below]{写回} (a.south);
+\end{tikzpicture}
+\end{center}
+\begin{enumerate}[leftmargin=2em,itemsep=1pt,label=\protect\stp{\arabic*}]
+  \item 在 $S_t$ 用 $\varepsilon$-贪婪选出 $A_t$（第一步之后，这个动作其实是上一轮已经选好的）；
+  \item 执行 $A_t$，环境给出 $R_{t+1}$ 和 $S_{t+1}$；
+  \item \textbf{先}在 $S_{t+1}$ 用\textbf{同一个} $\varepsilon$-贪婪策略选出 $A_{t+1}$（可能是随机探索动作！）；
+  \item 用 $R_{t+1}+\gamma Q(S_{t+1},A_{t+1})$ 作为目标，更新 $Q(S_t,A_t)$；
+  \item 把 $(S_{t+1},A_{t+1})$ 当作新的 $(S_t,A_t)$，回到第 2 步——\textbf{刚才用来算目标的 $A_{t+1}$ 必须真的执行}。
+\end{enumerate}
+\end{flow}
+
+
+\begin{algorithm}[H]
+\caption{SARSA（on-policy TD 控制）}
+\begin{algorithmic}[1]
+\Require 学习率 $\alpha$，折扣 $\gamma$，探索率 $\varepsilon$
+\State 任意初始化 $Q(s,a)$，终局状态 $Q(\text{终局},\cdot)=0$
+\For{每一局游戏}
+  \State 初始化 $S$；用 $\varepsilon$-贪婪从 $Q$ 选出 $A$ \Comment{\stp{1}}
+  \While{$S$ 不是终局}
+    \State 执行 $A$，观察 $R,\,S'$ \Comment{\stp{2}}
+    \State 用 $\varepsilon$-贪婪从 $Q$ 在 $S'$ 选出 $A'$ \Comment{\stp{3} 先选好下一步}
+    \State $Q(S,A) \gets Q(S,A) + \alpha\,[\,R + \gamma Q(S',A') - Q(S,A)\,]$ \Comment{\stp{4}}
+    \State $S \gets S'$；\ $A \gets A'$ \Comment{\stp{5} $A'$ 下一轮真的执行}
+  \EndWhile
+\EndFor
+\end{algorithmic}
+\end{algorithm}
+
+% =====================================================================
+\section{Q-Learning Algorithm}
+% =====================================================================
+
+\begin{idea}[一句话直觉]
+与 SARSA 只差一处：下一步的价值\textbf{不看自己真正要做什么，而是假设下一步会做最好的动作}，即取 $\max$。
+\begin{equation}\label{eq:q}
+\boxed{\;Q(S_t,A_t) \leftarrow Q(S_t,A_t) + \alpha\big[\,R_{t+1} + \gamma\, \textcolor{crimson}{\max\nolimits_{a}} Q(S_{t+1},a) - Q(S_t,A_t)\,\big]\;}
+\end{equation}
+\end{idea}
+
+
+\begin{flow}[Q-Learning 的数据流动]
+\begin{center}
+\begin{tikzpicture}[node distance=0.95cm]
+  \node[box] (s) {$S_t$};
+  \node[box,right=of s] (a) {$A_t$};
+  \node[box,right=of a] (r) {$R_{t+1}$};
+  \node[box,right=of r] (s2) {$S_{t+1}$};
+  \node[hbox,right=of s2] (m) {\textcolor{crimson}{$\max_a Q(S_{t+1},a)$}\\\footnotesize 只查表，不执行};
+  \draw[flowarr] (s) -- node[num,above=1pt]{1} (a);
+  \draw[flowarr] (a) -- node[num,above=1pt]{2} (r);
+  \draw[flowarr] (r) -- node[num,above=1pt]{2} (s2);
+  \draw[flowarr] (s2) -- node[num,above=1pt]{3} (m);
+  \node[ubox,below=1.1cm of r] (u) {\stp{4} \textbf{更新} $Q(S_t,A_t)$};
+  \draw[updarr] (m.south) |- (u.east);
+  \draw[updarr] (r.south) -- (u.north);
+  \draw[updarr] (u.west) -| node[lbl,pos=0.25,below]{写回} (a.south);
+\end{tikzpicture}
+\end{center}
+\begin{enumerate}[leftmargin=2em,itemsep=1pt,label=\protect\stp{\arabic*}]
+  \item 在 $S_t$ 用 $\varepsilon$-贪婪选出 $A_t$；
+  \item 执行 $A_t$，得到 $R_{t+1},\,S_{t+1}$；
+  \item 在 $S_{t+1}$ \textbf{查表}取所有动作中最大的 $Q$ 值——这只是“想一想”，并不决定下一步做什么；
+  \item 更新 $Q(S_t,A_t)$；
+  \item 令 $S_t\leftarrow S_{t+1}$，\textbf{重新}用 $\varepsilon$-贪婪选下一步动作（可能和第 3 步的 $\arg\max$ 不同）。
+\end{enumerate}
+\end{flow}
+
+\begin{algorithm}[H]
+\caption{Q-Learning（off-policy TD 控制）}
+\begin{algorithmic}[1]
+\Require 学习率 $\alpha$，折扣 $\gamma$，探索率 $\varepsilon$
+\State 任意初始化 $Q(s,a)$，终局状态 $Q(\text{终局},\cdot)=0$
+\For{每一局游戏}
+  \State 初始化 $S$
+  \While{$S$ 不是终局}
+    \State 用 $\varepsilon$-贪婪从 $Q$ 选出 $A$ \Comment{\stp{1} 每步重新选}
+    \State 执行 $A$，观察 $R,\,S'$ \Comment{\stp{2}}
+    \State $y \gets R + \gamma \max_{a} Q(S',a)$ \Comment{\stp{3} 只查表}
+    \State $Q(S,A) \gets Q(S,A) + \alpha\,[\,y - Q(S,A)\,]$ \Comment{\stp{4}}
+    \State $S \gets S'$ \Comment{\stp{5}}
+  \EndWhile
+\EndFor
+\end{algorithmic}
+\end{algorithm}
+
+\begin{table}[H]
+\centering
+\caption{SARSA 与 Q-Learning 一页对比}
+\small
+\begin{tabular}{@{}p{3.1cm}p{5.9cm}p{5.9cm}@{}}
+\toprule
+ & SARSA & Q-Learning \\
+\midrule
+目标中的“下一步” & $Q(S_{t+1},A_{t+1})$，实际要执行的动作 & $\max_a Q(S_{t+1},a)$，假想的最优动作 \\
+学到的是谁的价值 & 正在执行的 $\varepsilon$-贪婪策略（\textbf{on-policy}） & 贪婪最优策略（\textbf{off-policy}） \\
+性格 & 会把探索失误算进去，偏“保守” & 假设以后不犯错，偏“乐观” \\
+一次更新需要 & $(S,A,R,S',A')$ 五个量 & $(S,A,R,S')$ 四个量 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% =====================================================================
+\section{2048 Game Example: Post-Decision-State}
+% =====================================================================
+
+\subsection{游戏规则与 MDP 视角}
+4×4 棋盘，玩家每步选上、下、左、右之一。所有方块朝该方向滑动，相邻相同的数字合并，合并产生的新数字之和就是这一步的\textbf{奖励 $r$}。
+滑完之后，环境在\textbf{随机一个空格}放一个新方块：$90\%$ 是 2，$10\%$ 是 4。无法移动时游戏结束。论文协议：$\gamma=1$，最大化整局总分。
+
+\subsection{论文的符号：$s \to s' \to s''$}
+\begin{warn}[注意：符号含义变了！]
+前几节中 $S'$ 表示“下一个状态”。而在 2048 论文中：
+\textbf{$s'$ 表示 afterstate（滑动后、出新块前）}，\textbf{$s''$ 才是真正的下一个状态}。
+\end{warn}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+  \board{(0,0)}{2,2,0,0, 4,0,0,0, 0,0,0,0, 0,0,0,0}{-1}
+  \board{(4.6,0)}{4,0,0,0, 4,0,0,0, 0,0,0,0, 0,0,0,0}{-1}
+  \board{(9.2,0)}{4,0,0,0, 4,0,0,0, 0,0,2,0, 0,0,0,0}{10}
+  \node[lbl,below] at (0.92,-1.95) {状态 $s$\\\footnotesize 智能体在这里做决策};
+  \node[lbl,below] at (5.52,-1.95) {afterstate $s'$\\\footnotesize 动作已生效，新块未出现};
+  \node[lbl,below] at (10.12,-1.95) {下一状态 $s''$\\\footnotesize 红框为随机新块};
+  \draw[flowarr] (2.05,-0.92) -- node[lbl,above]{动作 $a=$ 左}node[lbl,below]{\textbf{确定性}，$r=4$} (4.45,-0.92);
+  \draw[flowarr] (6.65,-0.92) -- node[lbl,above]{随机出块}node[lbl,below]{\textbf{不可控}} (9.05,-0.92);
+\end{tikzpicture}
+\caption{2048 的一步 = 确定性的“滑动合并”（$s\xrightarrow{a} s'$，同时得到 $r$）+ 随机的“出新块”（$s'\to s''$）。$s'$ 中有 14 个空格，所以 $s''$ 一共有 $14\times2=28$ 种可能。}
+\label{fig:three}
+\end{figure}
+
+
+\subsection{热身：论文中的 Q-Learning}
+论文的 Q-Learning 为四个动作各配一个函数 $V_{\text{上}},V_{\text{下}},V_{\text{左}},V_{\text{右}}$，即 $Q(s,a)=V_a(s)$：
+\[
+\textsc{Evaluate}(s,a)=V_a(s),\qquad
+V_a(s)\leftarrow V_a(s)+\alpha\big[\,r+\max_{a'\in A(s'')}V_{a'}(s'')-V_a(s)\,\big].
+\]
+它完全没有利用“$s\to s'$ 是确定性的”这一知识：网络必须自己从数据里同时学会\emph{滑动规则}和\emph{随机出块的平均效果}。
+接下来两种方法正是围绕“怎么利用这份知识”展开的。
+
+% =====================================================================
+\subsection{TD-State：学习“真实状态”的价值}
+% =====================================================================
+
+\begin{idea}[一句话直觉]
+只学一个状态价值函数 $V(s)$。做决策时，因为规则已知，就\textbf{亲手把每个动作的所有可能结局都枚举一遍，求期望}。
+\end{idea}
+
+\begin{flow}[TD-State 的数据流动（一步之内）]
+\begin{center}
+\begin{tikzpicture}
+  \board{(0,0)}{2,2,0,0, 4,0,0,0, 0,0,0,0, 0,0,0,0}{-1}
+  \board{(4.6,0)}{4,0,0,0, 4,0,0,0, 0,0,0,0, 0,0,0,0}{-1}
+  \board{(9.2,0)}{4,0,0,0, 4,0,0,0, 0,0,2,0, 0,0,0,0}{10}
+  \node[lbl,above] at (0.92,0.1) {\textbf{$s$（被更新）}};
+  \node[lbl,above] at (5.52,0.1) {$s'$（只是路过）};
+  \node[lbl,above] at (10.12,0.1) {$s''$};
+  \draw[flowarr] (2.05,-0.92) -- node[num,above=2pt]{2} node[lbl,below]{左，$r=4$} (4.45,-0.92);
+  \draw[flowarr] (6.65,-0.92) -- node[num,above=2pt]{3} node[lbl,below]{随机出块} (9.05,-0.92);
+  \draw[updarr] (10.12,-1.95) to[bend left=14] node[lbl,below]{\stp{4}\ 目标 $r+V(s'')$ 写回 $V(s)$} (0.92,-1.95);
+\end{tikzpicture}
+\end{center}
+\begin{enumerate}[leftmargin=2em,itemsep=1pt,label=\protect\stp{\arabic*}]
+  \item \textbf{决策（最贵的一步）}：对每个合法动作 $a$，先算出 $s'$ 与 $r$，再枚举 $s'$ 每个空格放 2 或 4 的所有 $s''$，按概率加权求 $\sum P\,V(s'')$，取得分最高的 $a$；
+  \item 执行动作：$s\xrightarrow{a}s'$，得到 $r$；
+  \item 环境随机出块：$s'\to s''$（真实发生的只有一种）；
+  \item 用 $r+V(s'')$ 作为目标更新 $V(s)$；然后 $s\leftarrow s''$。
+\end{enumerate}
+\end{flow}
+
+\begin{algorithm}[H]
+\caption{TD-State（论文版）}
+\begin{algorithmic}[1]
+\Function{Evaluate}{$s,a$}
+  \State $s', r \gets$ \Call{ComputeAfterstate}{$s,a$} \Comment{用规则算，不问环境}
+  \State $S'' \gets$ \Call{AllPossibleNextStates}{$s'$} \Comment{每个空格 $\times$ \{2,4\}}
+  \State \Return $r + \sum_{s''\in S''} P(s,a,s'')\,V(s'')$ \Comment{$V(\text{终局})=0$}
+\EndFunction
+\Statex
+\Function{Learn}{$s,a,r,s',s''$}
+  \State $V(s) \gets V(s) + \alpha\,[\,r + V(s'') - V(s)\,]$ \Comment{$s''$ 为终局时 $V(s'')=0$}
+\EndFunction
+\end{algorithmic}
+\end{algorithm}
+
+\begin{warn}[TD-State 的缺点]
+\textbf{(1) 需要环境模型}：必须知道 $P(s,a,s'')$（出块规则）。
+\textbf{(2) 决策很贵}：每一步都要枚举几十到上百个后继状态。查表时代还能接受，换成神经网络就是上百次前向计算。
+\end{warn}
+
+% =====================================================================
+\subsection{TD-Afterstate：学习“滑完之后”的价值}
+% =====================================================================
+
+\begin{idea}[一句话直觉]
+既然 $s\to s'$ 是确定的、我们自己就能算，那就\textbf{只让价值函数负责“不可控的随机部分”}：
+直接学习 afterstate 的价值 $V(s')$，含义是“从这个滑完的局面出发，考虑所有可能出块之后，未来平均还能得多少分”。
+于是决策时\textbf{无需枚举随机性}，只需对 4 个动作各算一次 $r+V(s')$。
+\end{idea}
+
+\begin{flow}[TD-Afterstate 的数据流动：需要“往前多看一步”]
+\begin{center}
+\begin{tikzpicture}
+  \board{(0,0)}{2,2,0,0, 4,0,0,0, 0,0,0,0, 0,0,0,0}{-1}
+  \board{(3.9,0)}{4,0,0,0, 4,0,0,0, 0,0,0,0, 0,0,0,0}{-1}
+  \board{(7.8,0)}{4,0,0,0, 4,0,0,0, 0,0,2,0, 0,0,0,0}{10}
+  \board{(11.7,0)}{8,0,2,0, 0,0,0,0, 0,0,0,0, 0,0,0,0}{-1}
+  \node[lbl,above] at (0.92,0.1) {$s$};
+  \node[lbl,above] at (4.82,0.1) {\textbf{$s'$（被更新）}};
+  \node[lbl,above] at (8.72,0.1) {$s''$};
+  \node[lbl,above] at (12.62,0.1) {$s'_{\text{next}}$};
+  \draw[flowarr] (2.0,-0.92) -- node[num,above=2pt]{1} node[lbl,below]{左，$r=4$} (3.8,-0.92);
+  \draw[flowarr] (5.9,-0.92) -- node[num,above=2pt]{2} node[lbl,below]{随机出块} (7.7,-0.92);
+  \draw[flowarr] (9.8,-0.92) -- node[num,above=2pt]{3} node[lbl,below,align=center]{贪婪选“上”\\$r_{\text{next}}=8$} (11.6,-0.92);
+  \draw[updarr] (12.62,-1.95) to[bend left=16] node[lbl,below]{\stp{4}\ 目标 $r_{\text{next}}+V(s'_{\text{next}})$ 写回 $V(s')$} (4.82,-1.95);
+\end{tikzpicture}
+\end{center}
+\begin{enumerate}[leftmargin=2em,itemsep=1pt,label=\protect\stp{\arabic*}]
+  \item 在 $s$ 对 4 个动作各算 $r+V(s')$，选最大者（这里是“左”），执行得到 $r=4$、afterstate $s'$；
+  \item 环境随机出块，得到 $s''$；
+  \item \textbf{在 $s''$ 上再做一次决策}：对 4 个动作算 $r+V(\cdot)$，选出 $a_{\text{next}}$（这里是“上”：两个 4 合并成 8，$r_{\text{next}}=8$），并用规则算出 $s'_{\text{next}}$——此时\textbf{并不需要真的执行}，只是“看一眼”；
+  \item 用 $r_{\text{next}}+V(s'_{\text{next}})$ 更新 $V(s')$。随后游戏引擎令 $s\leftarrow s''$，在下一轮真正执行同样的贪婪动作（同一个 $\arg\max$）。
+\end{enumerate}
+\end{flow}
+
+
+\begin{algorithm}[H]
+\caption{TD-Afterstate（论文版）}
+\begin{algorithmic}[1]
+\Function{Evaluate}{$s,a$}
+  \State $s', r \gets$ \Call{ComputeAfterstate}{$s,a$}
+  \State \Return $r + V(s')$ \Comment{无需枚举随机出块}
+\EndFunction
+\Statex
+\Function{Learn}{$s,a,r,s',s''$}
+  \If{\Call{IsTerminal}{$s''$}}
+    \State $V(s') \gets V(s') + \alpha\,[\,0 - V(s')\,]$ \Comment{之后再无奖励}
+  \Else
+    \State $a_{\text{next}} \gets \arg\max_{a\in A(s'')}$ \Call{Evaluate}{$s'',a$} \Comment{\stp{3} 往前看一步}
+    \State $s'_{\text{next}}, r_{\text{next}} \gets$ \Call{ComputeAfterstate}{$s'',a_{\text{next}}$}
+    \State $V(s') \gets V(s') + \alpha\,[\,r_{\text{next}} + V(s'_{\text{next}}) - V(s')\,]$ \Comment{\stp{4}}
+  \EndIf
+\EndFunction
+\end{algorithmic}
+\end{algorithm}
+
+% =====================================================================
+\subsection{三种方法放在一起看}
+% =====================================================================
+
+\begin{table}[H]
+\centering
+\caption{论文三种方法对比（数值为本项目复现：30 次独立训练 × 每次 50 万局的均值）}
+\small
+\begin{tabular}{@{}p{2.55cm}p{3.75cm}p{3.95cm}p{4.15cm}@{}}
+\toprule
+ & Q-Learning & TD-State & TD-Afterstate \\
+\midrule
+学什么 & $V_a(s)$：4 个函数 & $V(s)$：真实状态 & $V(s')$：afterstate \\
+决策 \textsc{Evaluate} & $V_a(s)$ & $r+\sum_{s''}P\,V(s'')$ & $r+V(s')$ \\
+被更新的格子 & $V_a(s)$ & $V(s)$ & $V(s')$ \\
+TD 目标 & $r+\max_{a'}V_{a'}(s'')$ & $r+V(s'')$ & $r_{\text{next}}+V(s'_{\text{next}})$ \\
+用到规则知识？ & 否 & 是（规则 + 出块概率） & 是（只用确定性规则） \\
+每步查询次数 & 4 & 约 $4\times 2\times$空格数 & 4（学习时再 +4） \\
+\midrule
+胜率 & $0.4757$ & $\mathbf{0.9426}$ & $0.9033$ \\
+平均总分 & $20\,395$ & $\mathbf{68\,709}$ & $51\,283$ \\
+训练 CPU 时间 & $191$ s & $1\,938$ s & $740$ s \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{怎么解读这组数？}
+\begin{itemize}[leftmargin=2em,itemsep=2pt]
+  \item \textbf{Q-Learning 明显最差}：它要从零学会滑动规则和出块期望，同样 50 万局远远不够。
+  \item \textbf{TD-State 与 TD-Afterstate 都利用了规则}，胜率都超过 $90\%$。在查表式 n-tuple 中，TD-State 靠“精确枚举期望”拿到更高分，但时间约为 TD-Afterstate 的 2.6 倍。
+  \item \textbf{当价值函数换成昂贵的神经网络时}，TD-State 每步上百次前向计算难以承受，而 TD-Afterstate 只需 4 次——这正是本项目 FC-CNN + TD-Afterstate 能训练到 $96.3\%$ 胜率的原因。
+\end{itemize}
+
+
+\begin{table}[H]
+\centering
+\caption{论文三种方法 + DeepRL 方法的最终结果}
+\label{tab:five-methods}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lccc@{}}
+\toprule
+Algorithm & Winning rate & Average total score & CPU time [s] \\
+\midrule
+Q-Learning & $0.4757 \pm 0.0065$ & $20\,394.8 \pm 154.8$ & $191.1 \pm 6.3$ \\
+TD-State & $0.9426 \pm 0.0035$ & $68\,708.8 \pm 986.8$ & $1\,937.5 \pm 139.4$ \\
+TD-Afterstate & $0.9033 \pm 0.0077$ & $51\,282.7 \pm 633.1$ & $740.4 \pm 29.4$ \\
+FC-CNN+TD-Afterstate & $0.9630$ & $174\,841.9$ & $55\,748.0$ \\
+\bottomrule
+\end{tabular}
+\par\vspace{3pt}
+\begin{minipage}{\linewidth}
+训练局数：$500\,000$ 局。
+前三行：30-run 均值 $\pm$ 95\% CI 半宽。
+其中 FC-CNN+TD-Afterstate 使用了 GPU 训练，这里暂时没有考虑 GPU 成本。
+\end{minipage}
+\end{table}
+
+
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.75\textwidth]{figures/winning_rate_vs_training_games.pdf}
+  \caption{胜率随训练局数（$\times1000$）变化。}
+  \label{fig:merged-win}
+\end{figure}
+
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.75\textwidth]{figures/mean_total_score_vs_training_games.pdf}
+  \caption{平均总分（Average total score）随训练局数（$\times1000$）变化。}
+  \label{fig:merged-score}
+\end{figure}
+
+这里 Double DQN 表现极差，所以提前中止了，具体原因本次项目暂时没有研究。
+
+
+
+
+% ===============
+
+
+% =====================================================================
+\section{General: Post-Decision-State Temporal Difference}
+% =====================================================================
+
+基于上文提到的 2048 案例的 Afterstate 问题，我们将其形式化建模：
+标准 MDP 将一步状态转移视为黑盒 $s'' \sim \mathcal{P}(\cdot \mid s, a)$。但在许多实际系统中，一步转移天然分裂为\textbf{可控的确定性阶段}与\textbf{不可控的外生随机阶段}（图 \ref{fig:model}）。
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+  \node[box,minimum width=1.95cm] (s) {决策前状态\\$s \in \mathcal{S}$};
+  \node[hbox,minimum width=2.25cm,right=3.45cm of s] (sp) {后决策状态\\$s' \in \mathcal{S}'$};
+  \node[box,minimum width=1.95cm,right=3.45cm of sp] (spp) {下一状态\\$s'' \in \mathcal{S}$};
+
+  \draw[flowarr] (s) -- node[lbl,above=2pt]{\textbf{阶段 1：确定性可控}}
+                        node[lbl,below=2pt]{$s'=f(s,a),\;r_{\mathrm{det}}$} (sp);
+  \draw[stoarr]  (sp) -- node[lbl,above=2pt,text=crimson]{\textbf{阶段 2：外生随机}}
+                         node[lbl,below=2pt,text=crimson]{$s''\sim P(\cdot\mid s'),\;r_{\mathrm{sto}}$} (spp);
+
+  \begin{scope}[on background layer]
+    \node[draw=teal!70,fill=teal!4,rounded corners=4pt,dashed,inner sep=7pt,
+          fit=(s)(sp),label={[font=\scriptsize\bfseries,text=teal]above:白盒：确定性规则 $(f,r_{\mathrm{det}})$ 已知，可精确前瞻}] {};
+    \node[draw=crimson!70,fill=crimson!3,rounded corners=4pt,dashed,inner sep=7pt,
+          fit=(spp),
+          label={[font=\scriptsize\bfseries,text=crimson]above:黑盒：$P$ 未知，仅交互采样}] {};
+  \end{scope}
+\end{tikzpicture}
+\caption{两阶段分解随机 MDP 的单步动力学。实线为已知确定性映射，红色虚线为未知环境随机转移。}
+\label{fig:model}
+\end{figure}
+
+\paragraph{形式化定义。}定义\textbf{两阶段分解随机 MDP} 为元组 $\mathcal{M}=(\mathcal{S},\mathcal{S}',\mathcal{A},f,P,r_{\mathrm{det}},r_{\mathrm{sto}},\gamma)$：
+\begin{itemize}[leftmargin=2em,itemsep=1pt]
+  \item $\mathcal{S},\mathcal{S}'$：分别为\textbf{决策前状态空间}与\textbf{后决策状态（afterstate）空间}；$\mathcal{A}(s)$ 为状态 $s$ 的合法动作集。
+  \item \textbf{阶段 1（确定性可控，已知）}：给定 $(s,a)$，系统按\textbf{已知函数}确定性地转移至 
+  \[
+  s' = f(s,a) \in \mathcal{S}'
+  \]
+  并产生确定性即时奖励 $r_{\mathrm{det}}(s,a) \in \mathbb{R}$。
+  \item \textbf{阶段 2（外生随机，未知）}：环境基于 $s'$ 按\textbf{未知条件分布}采样 
+  \[
+  s'' \sim P(\cdot \mid s')
+  \]
+  并可伴随外生随机奖励 $r_{\mathrm{sto}}(s',s'') \in \mathbb{R}$（样本随交互直接观测，无需知道函数形式）。
+  \item \textbf{优化目标}：寻找策略 $\pi:\mathcal{S}\to\mathcal{A}$，最大化累积折扣回报（$\gamma\in[0,1]$）：
+  \begin{equation}\label{eq:return}
+    G_t \;=\; \sum_{k=0}^{\infty} \gamma^{k}\,\big[\,r_{\mathrm{det}}(s_{t+k},a_{t+k}) + r_{\mathrm{sto}}(s'_{t+k},s_{t+k+1})\,\big].
+  \end{equation}
+\end{itemize}
+
+\begin{table}[H]
+\centering
+\caption{通用模型在典型领域的符号对应（均满足“$f$ 已知、$P$ 未知”）}
+\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{2.3cm}>{\raggedright\arraybackslash}p{2.4cm}>{\raggedright\arraybackslash}p{2.3cm}>{\raggedright\arraybackslash}p{3.4cm}>{\raggedright\arraybackslash}p{3.6cm}@{}}
+\toprule
+场景 & 决策前状态 $s$ & 动作 $a$ & 已知后决策态 $s'=f(s,a)$ & 未知外生转移 $s''\sim P(\cdot\mid s')$ \\
+\midrule
+库存控制 & 期初库存 & 订货补货量 & 补货入库后库存（扣订货费） & 随机顾客需求扣减后的期末库存 \\
+外卖/车队调度 & 运力与待派订单 & 派单/空车调度 & 指派锁定后的确定性运力分布 & 新涌入随机订单与路网延误后状态 \\
+随机回合博弈 & 当前局面 & 玩家落子/操作 & 操作生效后的确定性中间局面 & 环境随机事件（发牌/掷骰/出块）后局面 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% =====================================================================
+\section{Bellman Theoretical Foundations}
+% =====================================================================
+
+为避免符号混淆，全文用不同字母严格区分两类状态价值：
+\[
+V(s)\text{：决策前状态 } s\in\mathcal{S}\text{ 的价值},\qquad
+U(s')\text{：后决策状态（afterstate）} s'\in\mathcal{S}'\text{ 的价值}.
+\]
+二者本质上相同，都是 Value Function。
+
+\subsection*{Step 1：传统决策前视角 Pre-Decision-State}
+按式 \eqref{eq:return}，最优状态价值 $V^*(s)=\max_a Q^*(s,a)$。在 $s$ 执行 $a$ 后，先确定性拿到 $r_{\mathrm{det}}(s,a)$ 并到达 $s'=f(s,a)$，随后经随机转移拿到 $r_{\mathrm{sto}}(s',s'')$ 与折扣未来价值 $\gamma V^*(s'')$：
+\begin{equation}\label{eq:q-pre}
+Q^*(s,a) \;=\; r_{\mathrm{det}}(s,a) + \mathbb{E}_{s''\sim P(\cdot\mid f(s,a))}\big[\,r_{\mathrm{sto}}(f(s,a),s'') + \gamma\,V^*(s'')\,\big].
+\end{equation}
+取 $\max_{a\in\mathcal{A}(s)}$ 即得\textbf{传统决策前 Bellman 最优方程}：
+\begin{equation}\label{eq:bellman-pre}
+V^*(s) \;=\; \underbrace{\max_{a\in\mathcal{A}(s)}\Big\{\,r_{\mathrm{det}}(s,a) + \underbrace{\mathbb{E}_{s''\sim P(\cdot\mid f(s,a))}\big[\,r_{\mathrm{sto}}(f(s,a),s'') + \gamma\,V^*(s'')\,\big]}_{\text{内层：对未知分布 }P\text{ 求期望（不可计算！）}}\,\Big\}}_{\text{外层：选最优动作}}.
+\end{equation}
+\textbf{难点：}$\max$ 在外、$\mathbb{E}_P$ 在内。只要 $P(\cdot\mid s')$ 未知，即使给定精确的 $V^*$，也无法计算内层期望来完成 $\arg\max_a$ 决策。
+
+\subsection*{Step 2：定义后决策价值 $U^*(s')$ Post-Decision-State}
+将式 \eqref{eq:q-pre} 右侧的未知期望整体定义为\textbf{后决策最优价值函数}：
+\begin{equation}\label{eq:def-u}
+U^*(s') \;\triangleq\; \mathbb{E}_{s''\sim P(\cdot\mid s')}\big[\,r_{\mathrm{sto}}(s',s'') + \gamma\,V^*(s'')\,\big].
+\end{equation}
+将其代回式 \eqref{eq:q-pre} 与 $V^*(s)=\max_a Q^*(s,a)$，单步转移立即解耦为\textbf{两阶段耦合 Bellman 方程组}：
+\begin{align}
+\text{\textbf{(I) 确定性优化方程：}}\quad & V^*(s) \;=\; \max_{a\in\mathcal{A}(s)}\big[\,r_{\mathrm{det}}(s,a) + U^*(f(s,a))\,\big], \label{eq:coupled-v}\\
+\text{\textbf{(II) 外生随机期望方程：}}\quad & U^*(s') \;=\; \mathbb{E}_{s''\sim P(\cdot\mid s')}\big[\,r_{\mathrm{sto}}(s',s'') + \gamma\,V^*(s'')\,\big]. \label{eq:coupled-u}
+\end{align}
+此时，若我们有 $U^*(\cdot)$ 的结果，则\textbf{最优决策摆脱了未知分布 $P$}：
+\begin{equation}\label{eq:policy}
+\boxed{\;Q^*(s,a) = r_{\mathrm{det}}(s,a) + U^*(f(s,a)),\qquad
+\pi^*(s) = \arg\max_{a\in\mathcal{A}(s)}\big[\,r_{\mathrm{det}}(s,a) + U^*(f(s,a))\,\big].\;}
+\end{equation}
+
+\subsection*{Step 3：考虑 $U^*$ 而不是 $V^*$，实现 $\max$ 与 $\mathbb{E}$ 的顺序反转}
+将式 \eqref{eq:coupled-v}在 $s''$ 处展开
+\[
+V^*(s'') \;=\; \max_{a'\in\mathcal{A}(s'')}\big[\,r_{\mathrm{det}}(s'',a') + U^*(f(s'',a'))\,\big]
+\]
+代入式 \eqref{eq:coupled-u}，消去 $V^*$，即得闭合的\textbf{Post-Decision Bellman 最优方程}：
+\begin{equation}\label{eq:bellman-post}
+\boxed{\;U^*(s') \;=\; \mathbb{E}_{s''\sim P(\cdot\mid s')}\!\left[\,r_{\mathrm{sto}}(s',s'') + \gamma \max_{a'\in\mathcal{A}(s'')}\Big\{\,r_{\mathrm{det}}(s'',a') + U^*\big(f(s'',a')\big)\,\Big\}\,\right].\;}
+\end{equation}
+
+\begin{warn}[数学结构反转：式 \eqref{eq:bellman-pre} vs 式 \eqref{eq:bellman-post}]
+\begin{center}
+\small
+\begin{tabular}{@{}lcc@{}}
+\toprule
+方程 & 算子嵌套顺序 & $P(\cdot\mid s')$ 未知时的可解性 \\
+\midrule
+决策前方程 \eqref{eq:bellman-pre}（学 $V$） & $\max_{a}\;\circ\;\mathbb{E}_{s''\sim P}$ & \textcolor{crimson}{\textbf{不可决策}}（选动作前必须先求未知期望） \\
+后决策方程 \eqref{eq:bellman-post}（学 $U$） & $\mathbb{E}_{s''\sim P}\;\circ\;\max_{a'}$ & \textcolor{teal}{\textbf{可决策、可采样学习}}（期望在最外层，单样本即无偏） \\
+\bottomrule
+\end{tabular}
+\end{center}
+\end{warn}
+
+% 收敛性证明放在附录，但结论放在这里
+% \subsection*{Step 4：算子压缩性与不动点唯一性}
+% \begin{thm}[复合算子的 $\gamma$-压缩性]
+% 定义确定性算子 $(\mathcal{T}_{\mathrm{det}}U)(s)\triangleq\max_{a\in\mathcal{A}(s)}[r_{\mathrm{det}}(s,a)+U(f(s,a))]$ 与随机算子 $(\mathcal{T}_{\mathrm{sto}}V)(s')\triangleq\mathbb{E}_{s''\sim P(\cdot\mid s')}[r_{\mathrm{sto}}(s',s'')+\gamma V(s'')]$。对任意有界函数 $U_1,U_2$ 与 $V_1,V_2$：
+% \[
+% \|\mathcal{T}_{\mathrm{det}}U_1-\mathcal{T}_{\mathrm{det}}U_2\|_\infty \le \|U_1-U_2\|_\infty\;\text{（非扩张）},\qquad
+% \|\mathcal{T}_{\mathrm{sto}}V_1-\mathcal{T}_{\mathrm{sto}}V_2\|_\infty \le \gamma\|V_1-V_2\|_\infty\;\text{（$\gamma$-压缩）}.
+% \]
+% 故后决策 Bellman 算子 $\mathcal{T}_{\mathrm{post}}\triangleq\mathcal{T}_{\mathrm{sto}}\circ\mathcal{T}_{\mathrm{det}}$ 满足 $\|\mathcal{T}_{\mathrm{post}}U_1-\mathcal{T}_{\mathrm{post}}U_2\|_\infty\le\gamma\|U_1-U_2\|_\infty$。当 $\gamma\in[0,1)$（或有限步无环终止 MDP）时，$U^*$ 与 $V^*=\mathcal{T}_{\mathrm{det}}U^*$ 唯一存在。
+% \end{thm}
+
+% =====================================================================
+\section{Post-Decision TD \& Coupled-Dual TD}
+% =====================================================================
+
+两种具体的算法：
+基于式 \ref{eq:bellman-post}，只学 $U$
+与基于耦合式 \ref{eq:coupled-v}--\ref{eq:coupled-u}，同时学 $V$ 与 $U$。
+
+\subsection{算法 1：Post-Decision TD}
+直接对式 \eqref{eq:bellman-post} 
+\begin{equation}
+\boxed{\;U^*(s') \;=\; \mathbb{E}_{s''\sim P(\cdot\mid s')}\!\left[\,r_{\mathrm{sto}}(s',s'') + \gamma \max_{a'\in\mathcal{A}(s'')}\Big\{\,r_{\mathrm{det}}(s'',a') + U^*\big(f(s'',a')\big)\,\Big\}\,\right].\;}
+\end{equation}
+最外层的 $\mathbb{E}_{s''\sim P(\cdot\mid s')}$ 
+做单样本随机近似：
+\begin{equation}\label{eq:alg1-upd}
+U(s') \;\leftarrow\; U(s') + \alpha\,\big[\,y - U(s')\,\big],\qquad
+y \;=\; r_{\mathrm{sto}} + \gamma \max_{a'\in\mathcal{A}(s'')}\big[\,r_{\mathrm{det}}(s'',a') + U(f(s'',a'))\,\big].
+\end{equation}
+
+\begin{flow}[算法 1 的数据流动：只存 $U(s')$，更新需在 $s''$ 处前瞻 $\max_{a'}$]
+\begin{center}
+\begin{tikzpicture}[node distance=1.05cm]
+  \node[box] (s) {$s$};
+  \node[hbox,right=1.45cm of s] (sp) {$s'=f(s,a)$\\\footnotesize \textbf{待更新} $U(s')$};
+  \node[rbox,right=1.55cm of sp] (spp) {$s'',\,r_{\mathrm{sto}}$\\\footnotesize 环境采样};
+  \node[hbox,right=1.45cm of spp] (spn) {$\max_{a'}[r_{\mathrm{det}}+U(s'_{\mathrm{next}})]$\\\footnotesize 虚拟前瞻 $|\mathcal{A}(s'')|$ 次};
+
+  \draw[flowarr] (s) -- node[num,above=2pt]{1} node[lbl,below]{选 $a$，$r_{\mathrm{det}}$} (sp);
+  \draw[stoarr] (sp) -- node[num,above=2pt]{2} node[lbl,below,text=crimson]{未知 $P$} (spp);
+  \draw[flowarr] (spp) -- node[num,above=2pt]{3} node[lbl,below]{规则 $f$} (spn);
+  \draw[updarr] (spn.south) to[bend left=16] node[lbl,below]{\stp{4}\ 目标 $y=r_{\mathrm{sto}}+\gamma\max_{a'}[\cdots]$ 写回 $U(s')$} (sp.south);
+\end{tikzpicture}
+\end{center}
+\stp{1} 遍历 $\tilde{a}\in\mathcal{A}(s)$，
+由 $s' = f(s,\tilde{a})$ 得到 
+$Q(s,\tilde{a}) = r_{\mathrm{det}}(s,\tilde{a})+U(s')$ 
+并选动作 $a = \arg\max_{\tilde{a}} Q(s,\tilde{a})$（可配 $\varepsilon$-探索）；
+
+\stp{2} 执行 $a$ 到达 $s'$，环境随机给出 $s''$ 与 $r_{\mathrm{sto}}$；
+
+\stp{3} 在 $s''$ 虚拟遍历 $a'\in\mathcal{A}(s'')$ 算内层 $\max_{a'}[r_{\mathrm{det}}+U(s'_{\mathrm{next}})]$；
+
+\stp{4} 按式 \eqref{eq:alg1-upd} 更新 $U(s')$。
+\end{flow}
+
+\subsection{算法 2 ：Coupled-Dual TD}
+不消去 $V$，直接对耦合方程组 \eqref{eq:coupled-v}--\eqref{eq:coupled-u} 
+\begin{align}
+\text{\textbf{(I) 确定性优化方程：}}\quad & V^*(s) \;=\; \max_{a\in\mathcal{A}(s)}\big[\,r_{\mathrm{det}}(s,a) + U^*(f(s,a))\,\big],\\
+\text{\textbf{(II) 外生随机期望方程：}}\quad & U^*(s') \;=\; \mathbb{E}_{s''\sim P(\cdot\mid s')}\big[\,r_{\mathrm{sto}}(s',s'') + \gamma\,V^*(s'')\,\big].
+\end{align}
+在同一步内执行\textbf{两次互补更新}：
+\begin{align}
+\text{\textbf{更新 A（确定性步）：}}\quad
+& V(s) \;\leftarrow\; V(s) + \alpha_V\Big[\,\underbrace{\max_{\tilde{a}\in\mathcal{A}(s)}\big(r_{\mathrm{det}}(s,\tilde{a}) + U(f(s,\tilde{a}))\big)}_{q_{\max}\text{（选动作时已算出，0 额外查询）}} - V(s)\,\Big], \label{eq:dual-v}\\
+\text{\textbf{更新 B（随机采样步）：}}\quad
+& U(s') \;\leftarrow\; U(s') + \alpha_U\big[\,r_{\mathrm{sto}} + \gamma\,V(s'') - U(s')\,\big]. \label{eq:dual-u}
+\end{align}
+
+\begin{flow}[算法 2（Coupled Dual-TD）的数据流动]
+\begin{center}
+\begin{tikzpicture}
+  \node[box,minimum width=2.2cm] (s) {$s$\\\footnotesize \textbf{更新 A：}$V(s)$};
+  \node[hbox,minimum width=2.5cm,right=2.3cm of s] (sp) {$s'=f(s,a)$\\\footnotesize \textbf{更新 B：}$U(s')$};
+  \node[rbox,minimum width=2.3cm,right=2.3cm of sp] (spp) {$s'',\,r_{\mathrm{sto}}$\\\footnotesize 只查 \textbf{1 次} $V(s'')$};
+
+  \draw[flowarr] (s) -- node[num,above=2pt]{1} node[lbl,below]{算 $q_{\max}$，选 $a$} (sp);
+  \draw[stoarr]  (sp) -- node[num,above=2pt]{3} node[lbl,below,text=crimson]{未知 $P$ 采样} (spp);
+
+  \draw[updteal] (sp.north) to[bend right=22] node[lbl,above,text=teal]{\stp{2}\ 确定性备份：$q_{\max}=\max_{\tilde{a}}[r_{\mathrm{det}}+U(f(s,\tilde{a}))]$ 写回 $V(s)$} (s.north);
+  \draw[updarr]  (spp.south) to[bend left=22] node[lbl,below]{\stp{4}\ 纯期望采样备份：$r_{\mathrm{sto}}+\gamma V(s'')$ 写回 $U(s')$（无 $\max$！）} (sp.south);
+\end{tikzpicture}
+\end{center}
+\stp{1} 根据当前的 $s$ 和 $U(\cdot)$ 
+得到 $q_{\max}=\max_{\tilde{a}}[r_{\mathrm{det}}+U(f(s,\tilde{a}))]$ 和最优的 $a$；
+
+\stp{2} \textbf{更新 A} 按照式 \eqref{eq:dual-v} 独立更新 
+$V(s) \;\leftarrow\; V(s) + \alpha_V[\,q_{\max} - V(s)\,]$；
+
+------------------------------------------------------------------------------------------------------------
+
+\stp{3} 执行 $a$ 根据已知规则 $f(s,a)$ 到达 $s'$ 后，环境随机给出 $s''$ 与 $r_{\mathrm{sto}}$；
+
+\stp{4} \textbf{更新 B} 按式 \eqref{eq:dual-u} 独立更新
+$U(s') \;\leftarrow\; U(s') + \alpha_U\big[\,r_{\mathrm{sto}} + \gamma\,V(s'') - U(s')\,\big]$。
+\end{flow}
+
+\begin{algorithm}[H]
+\caption{Post-Decision-State TD Algorithm}
+\begin{algorithmic}[1]
+\Require 已知确定性规则 $(f, r_{\mathrm{det}})$，折扣 $\gamma$，学习率 $\alpha_U$（及 $\alpha_V$），探索率 $\varepsilon$
+\State 初始化后决策价值 $U(s')$（Dual-TD 同时初始化决策前价值 $V(s)$）；约定 $V(\text{终局})=0$
+\For{每一局（episode）}
+  \State 初始化状态 $s$
+  \While{$s$ 不是终局}
+    \For{每个 $\tilde{a}\in\mathcal{A}(s)$} \Comment{\stp{1} 用 $U$ 临时重构 $Q(s,\tilde{a})$}
+      \State $Q_{\mathrm{cand}}(\tilde{a}) \gets r_{\mathrm{det}}(s,\tilde{a}) + U(f(s,\tilde{a}))$
+    \EndFor
+    \State $q_{\max} \gets \max_{\tilde{a}\in\mathcal{A}(s)} Q_{\mathrm{cand}}(\tilde{a})$；\quad 以 $\varepsilon$-贪婪从 $Q_{\mathrm{cand}}$ 选出动作 $a$
+    \State $s' \gets f(s,a)$；\quad 交由环境执行外生随机阶段，观测 $r_{\mathrm{sto}},\,s''$ \Comment{\stp{2}/\stp{3} $s''\sim P(\cdot\mid s')$}
+    \If{\textbf{采用算法 1（Post-Decision TD）}}
+      \State $v_{\mathrm{next}} \gets 0$（若 $s''$ 终局），否则 $\max_{a'\in\mathcal{A}(s'')}[r_{\mathrm{det}}(s'',a')+U(f(s'',a'))]$
+      \State $U(s') \gets U(s') + \alpha_U\,[\,r_{\mathrm{sto}} + \gamma v_{\mathrm{next}} - U(s')\,]$
+    \ElsIf{\textbf{采用算法 2（Coupled Dual-TD）}}
+      \State $V(s) \gets V(s) + \alpha_V\,[\,q_{\max} - V(s)\,]$ \Comment{更新 A：0 额外查询，零环境方差}
+      \State $y_U \gets r_{\mathrm{sto}} + (\,0 \text{ 若 } s''\text{ 终局，否则 }\gamma V(s'')\,)$ \Comment{更新 B：仅查 1 次 $V(s'')$}
+      \State $U(s') \gets U(s') + \alpha_U\,[\,y_U - U(s')\,]$
+    \EndIf
+    \State $s \gets s''$
+  \EndWhile
+\EndFor
+\end{algorithmic}
+\end{algorithm}
+
+\begin{thm}[算法 1 与算法 2 的收敛性及渐近等价性]
+
+\textbf{（1）Bellman 算子的定义。}
+
+定义确定性优化算子
+$\mathcal T_{\mathrm{det}}:
+\mathcal B(\mathcal S')\rightarrow\mathcal B(\mathcal S)$：
+\begin{equation}
+\boxed{
+(\mathcal T_{\mathrm{det}}U)(s)
+=
+\max_{a\in\mathcal A(s)}
+\left[
+r_{\mathrm{det}}(s,a)+U(f(s,a))
+\right].
+}
+\end{equation}
+
+定义外生随机期望算子
+$\mathcal T_{\mathrm{sto}}:
+\mathcal B(\mathcal S)\rightarrow\mathcal B(\mathcal S')$：
+\begin{equation}
+\boxed{
+(\mathcal T_{\mathrm{sto}}V)(s')
+=
+\mathbb E_{s''\sim P(\cdot\mid s')}
+\left[
+r_{\mathrm{sto}}(s',s'')+\gamma V(s'')
+\right].
+}
+\end{equation}
+
+进一步定义后决策 Bellman 复合算子
+$\mathcal T_{\mathrm{post}}:
+\mathcal B(\mathcal S')\rightarrow\mathcal B(\mathcal S')$：
+\begin{equation}
+\boxed{
+\mathcal T_{\mathrm{post}}
+=
+\mathcal T_{\mathrm{sto}}\circ\mathcal T_{\mathrm{det}}.
+}
+\end{equation}
+
+其具体形式为：
+\begin{equation}
+\boxed{
+\begin{aligned}
+(\mathcal T_{\mathrm{post}}U)(s')
+=
+\mathbb E_{s''\sim P(\cdot\mid s')}
+\Bigg[
+r_{\mathrm{sto}}(s',s'')
++\gamma\max_{a'\in\mathcal A(s'')}
+\left\{
+r_{\mathrm{det}}(s'',a')
++U(f(s'',a'))
+\right\}
+\Bigg].
+\end{aligned}
+}
+\end{equation}
+
+对于任意有界函数 $U_1,U_2,V_1,V_2$，三个算子满足：
+\begin{align}
+\|\mathcal T_{\mathrm{det}}U_1
+-\mathcal T_{\mathrm{det}}U_2\|_\infty
+&\leq \|U_1-U_2\|_\infty,\\
+\|\mathcal T_{\mathrm{sto}}V_1
+-\mathcal T_{\mathrm{sto}}V_2\|_\infty
+&\leq \gamma\|V_1-V_2\|_\infty,\\
+\|\mathcal T_{\mathrm{post}}U_1
+-\mathcal T_{\mathrm{post}}U_2\|_\infty
+&\leq \gamma\|U_1-U_2\|_\infty.
+\end{align}
+
+因此，当 $0\leq\gamma<1$ 时，
+$\mathcal T_{\mathrm{post}}$ 是 $\gamma$-压缩映射，
+存在唯一的不动点 $U^*$，满足
+\begin{equation}
+\boxed{
+U^*=\mathcal T_{\mathrm{post}}U^*.
+}
+\end{equation}
+
+\textbf{（2）收敛性与渐近等价性。}
+
+假设有限状态空间、有限动作空间，奖励有界，
+外生随机转移分布 $P(\cdot\mid s')$ 固定，随机采样噪声
+具有有界条件二阶矩，所有需要学习的状态均被无限次访问，
+且学习率满足 Robbins--Monro 条件：
+\begin{align}
+\sum_{k=0}^{\infty}\alpha_{U,k}(s')&=\infty,
+&
+\sum_{k=0}^{\infty}\alpha_{U,k}^2(s')&<\infty,\\
+\sum_{k=0}^{\infty}\alpha_{V,k}(s)&=\infty,
+&
+\sum_{k=0}^{\infty}\alpha_{V,k}^2(s)&<\infty.
+\end{align}
+
+则算法 1（Post-Decision TD）与算法 2
+（Coupled-Dual TD）均几乎必然收敛，且收敛至同一组
+唯一的最优价值函数 $(V^*,U^*)$：
+
+\begin{align}
+\text{算法 1：}\qquad
+&\lim_{t\rightarrow\infty}U_t(s')=U^*(s'),
+\\[4pt]
+\text{算法 2：}\qquad
+&\lim_{t\rightarrow\infty}U_t(s')=U^*(s'),
+\\
+&\lim_{t\rightarrow\infty}V_t(s)=V^*(s).
+\end{align}
+
+其中，$(V^*,U^*)$ 满足以下 Bellman 耦合方程组：
+\begin{equation}
+\boxed{
+\begin{cases}
+V^*=\mathcal T_{\mathrm{det}}U^*,\\
+U^*=\mathcal T_{\mathrm{sto}}V^*.
+\end{cases}
+}
+\end{equation}
+
+等价地：
+\begin{equation}
+\boxed{
+U^*=\mathcal T_{\mathrm{post}}U^*,
+\qquad
+V^*=\mathcal T_{\mathrm{det}}U^*.
+}
+\end{equation}
+
+因此，两种算法最终得到完全相同的最优动作价值函数
+与最优策略。
+即：\textbf{算法 1 与算法 2 的渐近收敛结果完全一致，
+均能够得到最优价值函数与最优策略；但二者的学习对象、
+更新形式及计算过程不同。算法 1 仅学习 $U^*$，
+算法 2 则同时学习 $V^*$ 与 $U^*$。}
+
+\end{thm}
+
+
+% =====================================================================
+\section{Back to 2048 Game}
+% =====================================================================
+
+\subsection{2048 在通用模型下的参数实例化}
+若\textbf{严格保持“外生随机分布 $P$ 未知”的假设}
+（即智能体不知道新块出在哪个空格、也不知道 2 和 4 的生成概率），
+则问题可建模为 Post-Decision TD 的特殊情况：
+\[
+f(s,a)\;\text{规则已知},\quad
+r_{\mathrm{det}}(s,a)=r_{\mathrm{merge}},\quad
+r_{\mathrm{sto}}(s',s'')\equiv 0,\quad
+\gamma=1,\quad
+\varepsilon=0\;\text{（纯贪婪）}.
+\]
+
+\subsection{具体算法}
+
+\begin{enumerate}[leftmargin=2em,itemsep=3pt]
+  \item \textbf{TD-State 失败：}
+  论文的 TD-State 决策式为 
+  \[
+  a^* = \arg\max_a [r_{\mathrm{merge}} + \sum_{s''} P(s''\mid s')V(s'')]
+  \]
+  在我们“外生分布 $P$ 未知”的设定下，
+  智能体既不知道哪些后继会出现，
+  也不知道 $0.9/0.1$ 权重，求和项无法计算。
+
+  \item \textbf{TD-Afterstate 是算法 1 的精确特例：}
+  将 $r_{\mathrm{sto}}=0,\gamma=1$ 代入算法 1（式 \ref{eq:alg1-upd}），
+  目标简化为 
+  \[
+  y=\max_{a'\in\mathcal{A}(s'')}[r_{\mathrm{merge}}(s'',a')+U(f(s'',a'))]=r_{\mathrm{next}}+U(s'_{\mathrm{next}})
+  \]
+  这与论文的 TD-Afterstate \textbf{等价}。
+
+  \item \textbf{Coupled-Dual TD 在 2048 上的具体实现（流程 \ref{fig:arch}）：}
+  维护两套\textbf{相互独立、拓扑相同}的 n-tuple 权重表：
+  $V$-表更新\textbf{随机出块后的真实棋盘} $s$ 的价值；
+  $U$-表更新\textbf{滑动合并后、尚未出块的 afterstate} $s'=f(s,a)$ 的价值。
+  两表独立查表、独立更新，不共享权重。
+\end{enumerate}
+
+% \begin{figure}[H]
+\begin{flow}[2048 Game：Coupled Dual-TD 的数据流动]
+\centering
+\begin{tikzpicture}[node distance=0.8cm]
+  % ---------------- V 分支 ----------------
+  \node[box,minimum width=2.05cm] (s) {真实棋盘 $s$\\\footnotesize 随机出块后};
+  \node[hbox,minimum width=4.5cm,right=0.85cm of s] (vt)
+      {V n-tuple 表};
+  \node[box,minimum width=1.45cm,right=0.85cm of vt] (vo) {$V(s)$\\\footnotesize 决策前价值};
+
+  % ---------------- U 分支 ----------------
+  \node[hbox,minimum width=2.05cm,below=2.7cm of s] (sp) {afterstate $s'$\\\footnotesize $s'=f(s,a)$};
+  \node[hbox,minimum width=4.5cm,right=0.85cm of sp] (ut)
+      {U n-tuple 表};
+  \node[box,minimum width=1.45cm,right=0.85cm of ut] (uo) {$U(s')$\\\footnotesize 后决策价值};
+
+  \draw[flowarr] (s) -- (vt);
+  \draw[flowarr] (vt) -- (vo);
+  \draw[flowarr] (sp) -- (ut);
+  \draw[flowarr] (ut) -- (uo);
+
+  % 1 决策：s -> s'
+  \draw[flowarr] (s.south) to[bend right=22]
+    node[num,left=2pt,pos=0.5]{1} (sp.west);
+
+  % 2 更新 A：U -> V
+  \draw[updteal] (ut.north west) to[bend left=26]
+    node[num,left=2pt,pos=0.5]{2} (vt.south west);
+
+  % 3 更新 B：V -> U
+  \draw[updarr] (vt.south east) to[bend left=26]
+    node[num,right=2pt,pos=0.5]{3} (ut.north east);
+\end{tikzpicture}
+\par\vspace{1pt}
+\begin{minipage}{0.94\linewidth}
+\small
+\stp{1}\,决策：对 $\tilde a\in\mathcal{A}(s)$ 令 $s'_{\tilde a}=f(s,\tilde a)$，各查 $U$ 表 1 次得 $q_{\max}$ 并选 $a$（共 4 次查表）。\\
+\stp{2}\,\textbf{更新 A}：$V(s)\gets V(s)+\alpha_V[\,q_{\max}-V(s)\,]$（复用 $q_{\max}$，0 次额外查表）。\\
+\stp{3}\,\textbf{更新 B}：$U(s')\gets U(s')+\alpha_U[\,\gamma V(s'')-U(s')\,]$，$s''\sim P(\cdot\mid s')$，只查 $V$ 表 1 次。
+\end{minipage}
+\label{fig:arch}
+\end{flow}
+
+\begin{table}[H]
+\centering
+\caption{外生分布 $P$ 未知时，四种方法在 2048 场景下的核心机制对比（设每步合法动作数 $\le 4$，空格数 $k$）}
+\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{2.65cm}>{\raggedright\arraybackslash}p{2.25cm}>{\raggedright\arraybackslash}p{3.0cm}>{\raggedright\arraybackslash}p{3.2cm}>{\raggedright\arraybackslash}p{3.35cm}@{}}
+\toprule
+对比维度 & Q-Learning & TD-State（2014） & TD-Afterstate（算法 1） & \textbf{Coupled Dual-TD（算法 2）} \\
+\midrule
+未知 $P$ 下能否运行 & 能 & \textcolor{crimson}{\textbf{失败（无法选动作）}} & \textcolor{teal}{\textbf{能（完全不变）}} & \textcolor{teal}{\textbf{能}} \\
+利用已知规则 $f$？ & 否（黑盒硬学） & 是（但额外要求知 $P$） & 是 & \textbf{是} \\
+学习的状态空间 & $(s,a)$ 动作价值 & 仅真实态 $s$ & 仅中间态 $s'$ & \textbf{$s$ 与 $s'$ 双空间（两张独立表）} \\
+\textbf{单步查表次数}$^\dagger$ & 决策 4 + 学习 4 = \textbf{8 次} & 决策 $4\times 2k\approx 112$ + 学习 1（若已知 $P$） & 决策 4 + 学习 4 = \textbf{8 次} & 决策 4 + 学习 1 = \textbf{5 次} \\
+每步权重更新次数 & 1 次：$Q(s,a)$ & 1 次：$V(s)$ & 1 次：$U(s')$ & \textbf{2 次：$V(s)$ 与 $U(s')$} \\
+\bottomrule
+\end{tabular}
+\par\vspace{2pt}
+{\footnotesize $^\dagger$ 注：一次查表指对一个棋盘在 17 个 4-tuple 上求和得到一次价值估计；$k$ 为该步空格数。}
+\end{table}
+
+\begin{idea}[单步查表次数]
+  这里特别注意 Post-Decision TD（或者叫 TD-afterstate）算法
+  \begin{equation}
+  \boxed{\;U^*(s') \;=\; \mathbb{E}_{s''\sim P(\cdot\mid s')}\!\left[\,r_{\mathrm{sto}}(s',s'') + \gamma \max_{a'\in\mathcal{A}(s'')}\Big\{\,r_{\mathrm{det}}(s'',a') + U^*\big(f(s'',a')\big)\,\Big\}\,\right].\;}
+  \end{equation}
+  在更新/学习前，
+  需要针对 $s''$ 查表，遍历决策集 $\mathcal{A}(s'')$ 来求
+  \[
+  \max_{a'\in\mathcal{A}(s'')}\Big\{\,r_{\mathrm{det}}(s'',a') + U^*\big(f(s'',a')\big)\,\Big\}
+  \]
+  这一步\textbf{成本巨大}，这里体现不出来，是因为 
+  $\left\lvert \mathcal{A}(s)\right\rvert = 4,\forall\ s$。
+  相比之下 Coupled-Dual TD 则只需要查一次 $V(\cdot)$ 表得到 $V(s'')$ 即可更新
+  \[
+  U(s') \;\leftarrow\; U(s') + \alpha_U\big[\,r_{\mathrm{sto}} + \gamma\,V(s'') - U(s')\,\big]
+  \]
+  注意：作决策的适合二者成本相同，都是要查 $a \in \mathcal{A}(s)$。
+\end{idea}
+
+下面来看具体的实验结果：
+
+
+\begin{table}[H]
+\centering
+\caption{Post-Decision TD 2 Method: 500,000 局训练后的最终结果}
+\label{tab:final}
+\small
+\begin{tabular}{@{}lccc@{}}
+\toprule
+Algorithm & Winning rate & Total score & \textbf{CPU time [s]} \\
+\midrule
+TD-Afterstate & $0.9033 \pm 0.0077$ & $51\,282.7 \pm 633.1$ & $467.5 \pm 12.2$ \\
+Coupled Dual-TD & $0.8811 \pm 0.0050$ & $46\,701.4 \pm 879.1$ & $398.0 \pm 11.5$ \\
+\bottomrule
+\end{tabular}
+\par\vspace{3pt}
+\begin{minipage}{\linewidth}
+$\alpha=0.0025$，30 次独立运行；均值 $\pm$ 95\% 置信区间半宽；每次运行 1,000 局最终评估。
+CPU time 为 6 进程并行执行时测得的纯训练 process time，含 CPU 争用开销，仅作同设置下的相对比较。
+\end{minipage}
+\end{table}
+二者表现相当，Coupled Dual-TD 能力略低，但确实训练速度更快。
+
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.75\textwidth]{figures/post_decision_multirun_winning_rate.pdf}
+  \caption{Winning Rate 随训练局数（$\times1000$）的变化（$\alpha=0.0025$，30 次独立运行）。实线为均值，阴影带为 95\% 置信区间半宽。}
+  \label{fig:winning-rate}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.75\textwidth]{figures/post_decision_multirun_total_score.pdf}
+  \caption{Total Score 随训练局数（$\times1000$）的变化（$\alpha=0.0025$，30 次独立运行）。实线为均值，阴影带为 95\% 置信区间半宽。}
+  \label{fig:total-score}
+\end{figure}
+
+
+若设计 $r_{sto} \neq 0$，得到的结果如下图，没有明显改进。
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.85\textwidth]{figures/learning_curves.png}
+  \caption{表现随训练局数的变化。}
+  \label{fig:learning_curves-total-score}
+\end{figure}
+
+
+
+
+
+\newpage
+{\small
+\noindent\textbf{参考文献}\par
+\noindent [1] M. Szubert, W. Ja\'skowski. Temporal Difference Learning of N-Tuple Networks for the Game 2048. \emph{IEEE CIG}, 2014.\par
+\noindent [2] R. S. Sutton, A. G. Barto. \emph{Reinforcement Learning: An Introduction}, 2nd ed., MIT Press, 2018.（第 6 章：TD、SARSA、Q-Learning；6.8 节：afterstate）\par
+\noindent [3] W. B. Powell. \emph{Approximate Dynamic Programming: Solving the Curses of Dimensionality}. Wiley, 2007（2nd ed., 2011）.（post-decision state variable）\par
+}
+
+\newpage
+\appendix
+% =====================================================================
+\section{算法 1 与算法 2 的收敛性证明}
+% =====================================================================
+
+\paragraph{基本假设.}
+以下在有限状态空间、有限动作空间下讨论，并假设：
+\begin{align}
+&0\leq \gamma < 1, \\
+&|r_{\mathrm{det}}(s,a)|\leq C_{\mathrm{det}},
+\qquad
+|r_{\mathrm{sto}}(s',s'')|\leq C_{\mathrm{sto}},\\
+&\forall s\in\mathcal S,\ s'\in\mathcal S',
+\quad s,\ s'\text{ 均被无限次访问},\\
+&\sum_{k=0}^{\infty}\alpha_{U,k}(s')=\infty,
+\qquad
+\sum_{k=0}^{\infty}\alpha_{U,k}^{2}(s')<\infty,\\
+&\sum_{k=0}^{\infty}\alpha_{V,k}(s)=\infty,
+\qquad
+\sum_{k=0}^{\infty}\alpha_{V,k}^{2}(s)<\infty.
+\end{align}
+其中学习率按对应状态的访问次数 $k$ 计数，且
+$0<\alpha_{U,k},\alpha_{V,k}\leq 1$。
+同时假设随机采样噪声具有有界条件二阶矩。
+终止状态统一约定 $V(s_{\mathrm{terminal}})=0$。
+
+% ---------------------------------------------------------------------
+\subsection{1. Bellman 算子的定义及性质}
+% ---------------------------------------------------------------------
+
+定义确定性优化算子：
+\begin{equation}
+(\mathcal T_{\mathrm{det}}U)(s)
+\triangleq
+\max_{a\in\mathcal A(s)}
+\left[r_{\mathrm{det}}(s,a)+U(f(s,a))\right].
+\end{equation}
+
+定义外生随机期望算子：
+\begin{equation}
+(\mathcal T_{\mathrm{sto}}V)(s')
+\triangleq
+\mathbb E_{s''\sim P(\cdot\mid s')}
+\left[r_{\mathrm{sto}}(s',s'')+\gamma V(s'')\right].
+\end{equation}
+
+于是，耦合 Bellman 方程组可以写为
+\begin{equation}
+\boxed{
+V^*=\mathcal T_{\mathrm{det}}U^*,
+\qquad
+U^*=\mathcal T_{\mathrm{sto}}V^*.
+}
+\end{equation}
+
+进一步定义后决策 Bellman 算子：
+\begin{equation}
+\boxed{
+\mathcal T_{\mathrm{post}}
+\triangleq
+\mathcal T_{\mathrm{sto}}\circ\mathcal T_{\mathrm{det}}.
+}
+\end{equation}
+
+对任意两个有界函数 $U_1,U_2$，有
+\begin{align}
+&\left|
+(\mathcal T_{\mathrm{det}}U_1)(s)
+-(\mathcal T_{\mathrm{det}}U_2)(s)
+\right|\\
+&\leq
+\max_{a\in\mathcal A(s)}
+\left|U_1(f(s,a))-U_2(f(s,a))\right|\\
+&\leq \|U_1-U_2\|_\infty.
+\end{align}
+
+因此：
+\begin{equation}
+\boxed{
+\|\mathcal T_{\mathrm{det}}U_1
+-\mathcal T_{\mathrm{det}}U_2\|_\infty
+\leq \|U_1-U_2\|_\infty.
+}
+\end{equation}
+
+即 $\mathcal T_{\mathrm{det}}$ 是非扩张算子。
+
+另一方面：
+\begin{align}
+&\left|
+(\mathcal T_{\mathrm{sto}}V_1)(s')
+-(\mathcal T_{\mathrm{sto}}V_2)(s')
+\right|\\
+&=
+\gamma\left|
+\mathbb E_{s''\sim P(\cdot\mid s')}
+[V_1(s'')-V_2(s'')]
+\right|\\
+&\leq
+\gamma\|V_1-V_2\|_\infty.
+\end{align}
+
+所以：
+\begin{equation}
+\boxed{
+\|\mathcal T_{\mathrm{sto}}V_1
+-\mathcal T_{\mathrm{sto}}V_2\|_\infty
+\leq
+\gamma\|V_1-V_2\|_\infty.
+}
+\end{equation}
+
+由此得到：
+\begin{align}
+&\|\mathcal T_{\mathrm{post}}U_1
+-\mathcal T_{\mathrm{post}}U_2\|_\infty\\
+&\leq
+\gamma
+\|\mathcal T_{\mathrm{det}}U_1
+-\mathcal T_{\mathrm{det}}U_2\|_\infty\\
+&\leq
+\boxed{\gamma\|U_1-U_2\|_\infty}.
+\end{align}
+
+\begin{thm}[后决策 Bellman 方程的不动点唯一性]
+当 $0\leq\gamma<1$ 时，
+$\mathcal T_{\mathrm{post}}$ 是 $\gamma$-压缩映射。
+因此存在唯一的有界函数 $U^*$，满足
+\begin{equation}
+\boxed{
+U^*=\mathcal T_{\mathrm{post}}U^*.
+}
+\end{equation}
+并且
+\begin{equation}
+\boxed{
+V^*=\mathcal T_{\mathrm{det}}U^*
+}
+\end{equation}
+是唯一对应的决策前最优价值函数。
+\end{thm}
+
+% ---------------------------------------------------------------------
+\subsection{2. 算法 1：Post-Decision TD 的收敛性}
+% ---------------------------------------------------------------------
+
+算法 1 的更新式为
+\begin{equation}
+U(s')
+\leftarrow
+U(s')+\alpha_U
+\left[
+r_{\mathrm{sto}}
++\gamma(\mathcal T_{\mathrm{det}}U)(s'')
+-U(s')
+\right].
+\end{equation}
+
+记单次随机更新的目标为
+\begin{equation}
+Y_{t+1}
+=
+r_{\mathrm{sto}}(s'_t,s''_{t+1})
++
+\gamma(\mathcal T_{\mathrm{det}}U_t)(s''_{t+1}).
+\end{equation}
+
+由随机状态转移分布可得：
+\begin{align}
+&\mathbb E[Y_{t+1}\mid s'_t,U_t]\\
+&=
+\mathbb E_{s''\sim P(\cdot\mid s'_t)}
+\left[
+r_{\mathrm{sto}}(s'_t,s'')
++\gamma(\mathcal T_{\mathrm{det}}U_t)(s'')
+\right]\\
+&=(\mathcal T_{\mathrm{post}}U_t)(s'_t).
+\end{align}
+
+定义随机采样误差：
+\begin{equation}
+\xi_{t+1}
+=
+Y_{t+1}-(\mathcal T_{\mathrm{post}}U_t)(s'_t).
+\end{equation}
+
+则有
+\begin{equation}
+\mathbb E[\xi_{t+1}\mid\mathcal F_t,s'_t]=0,
+\qquad
+\mathbb E[\xi_{t+1}^2\mid\mathcal F_t]\leq C,
+\end{equation}
+其中 $\mathcal F_t$ 表示当前采样前的历史信息。
+
+因此算法 1 可改写为标准随机逼近形式：
+\begin{equation}
+\boxed{
+U_{t+1}(s'_t)
+=
+U_t(s'_t)
++\alpha_{U,t}
+\left[
+(\mathcal T_{\mathrm{post}}U_t)(s'_t)
+-U_t(s'_t)+\xi_{t+1}
+\right].
+}
+\end{equation}
+
+\begin{thm}[算法 1 的几乎必然收敛性]
+在上述基本假设下，算法 1 满足
+\begin{equation}
+\boxed{
+\lim_{t\to\infty}U_t(s')=U^*(s'),
+\qquad \text{a.s.}
+}
+\end{equation}
+其中 $U^*$ 是方程
+\begin{equation}
+U^*=\mathcal T_{\mathrm{post}}U^*
+\end{equation}
+的唯一解。
+\end{thm}
+
+\begin{proof}
+由前文可知，$\mathcal T_{\mathrm{post}}$ 是压缩系数为
+$\gamma<1$ 的压缩映射，且随机采样误差满足条件零均值、
+有界条件二阶矩。
+
+对于每个 $s'\in\mathcal S'$，算法 1 在其被访问时执行
+异步随机逼近更新。根据 Robbins--Monro 步长条件，
+\begin{equation}
+\sum_k\alpha_{U,k}(s')=\infty,
+\qquad
+\sum_k\alpha_{U,k}^2(s')<\infty,
+\end{equation}
+随机噪声的累积影响渐近消失。
+
+又因为每个需要学习的 $s'$ 均被无限次访问，
+且 Bellman 算子是压缩映射，所以由异步随机逼近收敛定理，
+\begin{equation}
+\lim_{t\to\infty}U_t=U^*,
+\qquad \text{a.s.}
+\end{equation}
+证毕。
+\end{proof}
+
+算法 1 最终得到：
+\begin{align}
+U_\infty(s')&=U^*(s'),\\
+V_\infty(s)&=
+\max_{a\in\mathcal A(s)}
+\left[r_{\mathrm{det}}(s,a)+U^*(f(s,a))\right],\\
+Q_\infty(s,a)&=
+r_{\mathrm{det}}(s,a)+U^*(f(s,a)).
+\end{align}
+
+从而最优策略为
+\begin{equation}
+\boxed{
+\pi^*(s)
+=
+\arg\max_{a\in\mathcal A(s)}
+\left[r_{\mathrm{det}}(s,a)+U^*(f(s,a))\right].
+}
+\end{equation}
+
+% ---------------------------------------------------------------------
+\subsection{3. 算法 2：Coupled-Dual TD 的收敛性}
+% ---------------------------------------------------------------------
+
+算法 2 同时更新 $V$ 和 $U$：
+\begin{align}
+V(s)
+&\leftarrow
+V(s)+\alpha_V
+\left[
+(\mathcal T_{\mathrm{det}}U)(s)-V(s)
+\right],\\
+U(s')
+&\leftarrow
+U(s')+\alpha_U
+\left[
+r_{\mathrm{sto}}+\gamma V(s'')-U(s')
+\right].
+\end{align}
+
+定义联合 Bellman 算子：
+\begin{equation}
+\boxed{
+\mathcal H(V,U)
+\triangleq
+\begin{pmatrix}
+\mathcal T_{\mathrm{det}}U\\
+\mathcal T_{\mathrm{sto}}V
+\end{pmatrix}.
+}
+\end{equation}
+
+需要注意，虽然 $\mathcal T_{\mathrm{det}}$ 仅为非扩张算子，
+但联合算子 $\mathcal H$ 仍然具有压缩性。
+
+\begin{thm}[联合 Bellman 算子的压缩性]
+定义加权最大范数
+\begin{equation}
+\left\|(V,U)\right\|_c
+\triangleq
+\max\left\{
+\|V\|_\infty,\,
+c\|U\|_\infty
+\right\},
+\end{equation}
+其中，当 $0<\gamma<1$ 时取
+\begin{equation}
+c=\frac{1}{\sqrt{\gamma}}.
+\end{equation}
+
+则对任意 $(V_1,U_1)$ 和 $(V_2,U_2)$：
+\begin{equation}
+\boxed{
+\|\mathcal H(V_1,U_1)-\mathcal H(V_2,U_2)\|_c
+\leq
+\sqrt{\gamma}
+\|(V_1,U_1)-(V_2,U_2)\|_c.
+}
+\end{equation}
+
+当 $\gamma=0$ 时，可取 $c=2$，对应的压缩系数为 $1/2$。
+\end{thm}
+
+\begin{proof}
+由前文的非扩张性质：
+\begin{align}
+&\|\mathcal T_{\mathrm{det}}U_1
+-\mathcal T_{\mathrm{det}}U_2\|_\infty\\
+&\leq\|U_1-U_2\|_\infty\\
+&\leq\frac{1}{c}
+\|(V_1-V_2,U_1-U_2)\|_c.
+\end{align}
+
+另一方面：
+\begin{align}
+&c\|\mathcal T_{\mathrm{sto}}V_1
+-\mathcal T_{\mathrm{sto}}V_2\|_\infty\\
+&\leq c\gamma\|V_1-V_2\|_\infty\\
+&\leq c\gamma
+\|(V_1-V_2,U_1-U_2)\|_c.
+\end{align}
+
+因此：
+\begin{align}
+&\|\mathcal H(V_1,U_1)
+-\mathcal H(V_2,U_2)\|_c\\
+&\leq
+\max\left\{\frac{1}{c},c\gamma\right\}
+\|(V_1-V_2,U_1-U_2)\|_c.
+\end{align}
+
+取 $c=\gamma^{-1/2}$，得到
+\begin{equation}
+\max\left\{\frac{1}{c},c\gamma\right\}
+=\sqrt{\gamma}<1.
+\end{equation}
+
+故 $\mathcal H$ 是压缩映射。证毕。
+\end{proof}
+
+\begin{thm}[算法 2 的几乎必然收敛性]
+在上述基本假设下，算法 2 满足
+\begin{align}
+\boxed{
+\lim_{t\to\infty}V_t(s)=V^*(s),
+\qquad \text{a.s.}
+}\\
+\boxed{
+\lim_{t\to\infty}U_t(s')=U^*(s'),
+\qquad \text{a.s.}
+}
+\end{align}
+其中 $(V^*,U^*)$ 是联合方程组
+\begin{equation}
+\boxed{
+\begin{cases}
+V^*=\mathcal T_{\mathrm{det}}U^*,\\
+U^*=\mathcal T_{\mathrm{sto}}V^*
+\end{cases}
+}
+\end{equation}
+的唯一解。
+\end{thm}
+
+\begin{proof}
+首先，算法 2 的确定性更新 A 满足
+\begin{equation}
+V_{t+1}(s)
+=
+V_t(s)+\alpha_{V,t}
+\left[
+(\mathcal T_{\mathrm{det}}U_t)(s)-V_t(s)
+\right].
+\end{equation}
+
+对于更新 B，令
+\begin{equation}
+Y_{t+1}
+=
+r_{\mathrm{sto}}(s'_t,s''_{t+1})
++\gamma V_{t+1}(s''_{t+1}).
+\end{equation}
+
+由外生随机转移分布：
+\begin{align}
+\mathbb E[Y_{t+1}\mid s'_t,V_{t+1}]
+&=
+\mathbb E_{s''\sim P(\cdot\mid s'_t)}
+\left[r_{\mathrm{sto}}(s'_t,s'')
++\gamma V_{t+1}(s'')\right]\\
+&=(\mathcal T_{\mathrm{sto}}V_{t+1})(s'_t).
+\end{align}
+
+因此更新 B 可以写成
+\begin{equation}
+\begin{aligned}
+U_{t+1}(s'_t)
+=&\,U_t(s'_t)+\alpha_{U,t}
+\big[
+(\mathcal T_{\mathrm{sto}}V_{t+1})(s'_t)\\
+&-U_t(s'_t)+\xi_{t+1}
+\big],
+\end{aligned}
+\end{equation}
+其中
+\begin{equation}
+\mathbb E[\xi_{t+1}\mid\mathcal F_t,s'_t]=0.
+\end{equation}
+
+由此，算法 2 是联合 Bellman 算子
+$\mathcal H$ 上的异步随机逼近过程。
+
+又因为：
+\begin{enumerate}
+  \item $\mathcal H$ 在加权最大范数下是压缩映射；
+  \item 每个 $s\in\mathcal S$ 和 $s'\in\mathcal S'$ 均被无限次访问；
+  \item $\alpha_V$ 与 $\alpha_U$ 分别满足 Robbins--Monro 步长条件；
+  \item 随机采样噪声条件零均值且具有有界二阶矩；
+\end{enumerate}
+
+根据异步随机逼近收敛定理，联合迭代几乎必然收敛至
+$\mathcal H$ 的唯一不动点：
+\begin{equation}
+\lim_{t\to\infty}(V_t,U_t)
+=(V^*,U^*),
+\qquad \text{a.s.}
+\end{equation}
+证毕。
+\end{proof}
+
+% ---------------------------------------------------------------------
+\subsection{4. 两种算法的收敛结果是否相同？}
+% ---------------------------------------------------------------------
+
+算法 1 的不动点满足：
+\begin{equation}
+\boxed{
+U^*=\mathcal T_{\mathrm{sto}}
+\left(\mathcal T_{\mathrm{det}}U^*\right).
+}
+\end{equation}
+
+算法 2 的不动点满足：
+\begin{equation}
+\boxed{
+\begin{cases}
+V^*=\mathcal T_{\mathrm{det}}U^*,\\
+U^*=\mathcal T_{\mathrm{sto}}V^*.
+\end{cases}
+}
+\end{equation}
+
+将算法 2 的第一个方程代入第二个方程：
+\begin{equation}
+U^*=
+\mathcal T_{\mathrm{sto}}
+\left(\mathcal T_{\mathrm{det}}U^*\right).
+\end{equation}
+
+这与算法 1 的不动点方程完全一致。
+
+\begin{thm}[两种算法的渐近等价性]
+在相同 MDP 及上述收敛条件下，算法 1 与算法 2
+收敛至相同的最优价值函数：
+\begin{align}
+\boxed{U_1^*=U_2^*=U^*},\\
+\boxed{
+V_1^*=\mathcal T_{\mathrm{det}}U^*=V_2^*
+}.
+\end{align}
+
+因此两种算法得到相同的最优动作价值函数：
+\begin{equation}
+\boxed{
+Q_1^*(s,a)=Q_2^*(s,a)
+=r_{\mathrm{det}}(s,a)+U^*(f(s,a)).
+}
+\end{equation}
+
+进而得到相同的最优策略：
+\begin{equation}
+\boxed{
+\pi_1^*(s)=\pi_2^*(s)
+\in
+\arg\max_{a\in\mathcal A(s)}
+\left[
+r_{\mathrm{det}}(s,a)+U^*(f(s,a))
+\right].
+}
+\end{equation}
+\end{thm}
+
+\begin{proof}
+算法 1 的不动点方程存在唯一解 $U^*$。
+
+对于该 $U^*$，令
+\begin{equation}
+V^*=\mathcal T_{\mathrm{det}}U^*.
+\end{equation}
+则 $(V^*,U^*)$ 必然满足算法 2 的两个耦合 Bellman 方程。
+
+反过来，算法 2 任一不动点 $(\widetilde V,\widetilde U)$
+均满足
+\begin{equation}
+\widetilde U
+=
+\mathcal T_{\mathrm{sto}}
+\left(\mathcal T_{\mathrm{det}}\widetilde U\right).
+\end{equation}
+
+由算法 1 不动点的唯一性：
+\begin{equation}
+\widetilde U=U^*.
+\end{equation}
+
+再由
+\begin{equation}
+\widetilde V=\mathcal T_{\mathrm{det}}\widetilde U
+\end{equation}
+可得 $\widetilde V=V^*$。
+
+所以两种算法的不动点完全相同，进而其最优
+动作价值函数与最优策略也相同。证毕。
+\end{proof}
+
+% ---------------------------------------------------------------------
+\subsection{5. 最终结论与区别}
+% ---------------------------------------------------------------------
+
+\begin{align}
+\textbf{算法 1：}\qquad
+&U_t\xrightarrow[t\to\infty]{a.s.}U^*,\\
+&V^*=\mathcal T_{\mathrm{det}}U^*;
+\\[6pt]
+\textbf{算法 2：}\qquad
+&(V_t,U_t)\xrightarrow[t\to\infty]{a.s.}(V^*,U^*).
+\end{align}
+
+两者的渐近结果相同，但迭代过程及计算结构不同：
+
+\begin{center}
+\begin{tabular}{c|c|c}
+\toprule
+比较维度 & 算法 1 & 算法 2\\
+\midrule
+学习对象 & $U$ & $V$ 与 $U$\\
+$U$ 的更新目标
+& $r_{\mathrm{sto}}+\gamma\max_{a'}[\cdots]$
+& $r_{\mathrm{sto}}+\gamma V(s'')$\\
+随机阶段是否需要 $\max$
+& 需要 & 不需要\\
+确定性更新
+& 不单独更新 $V$ & 单独更新 $V$\\
+渐近最优值
+& $V^*,U^*$ & $V^*,U^*$\\
+渐近最优策略
+& $\pi^*$ & $\pi^*$\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\paragraph{特别注意：学习率的影响.}
+上述精确收敛结论依赖递减学习率条件：
+\begin{equation}
+\sum_k\alpha_k=\infty,
+\qquad
+\sum_k\alpha_k^2<\infty.
+\end{equation}
+
+若使用固定学习率 $\alpha>0$，由于随机转移产生的噪声
+一般不会消失，因此通常只能在最优不动点附近持续波动，
+不能保证几乎必然精确收敛：
+\begin{equation}
+\boxed{
+\alpha=\mathrm{constant}
+\quad\not\Rightarrow\quad
+U_t\overset{a.s.}{\longrightarrow}U^*.
+}
+\end{equation}
+
+此外，当 $\gamma=1$ 时，上述压缩映射证明不再直接成立，
+需要进一步假设有限时域、适当的终止条件或其他能够保证
+Bellman 算子收敛的条件。
+\end{document}

@@ -3,7 +3,7 @@
 More info: [https://iskage.github.io/RL-2048Game/](https://iskage.github.io/RL-2048Game/)
 
 2048 强化学习的后决策状态时序差分（PDS-TD）实验：Q-Learning、TD-State、TD-Afterstate 与 Coupled Dual-TD。
-推导与完整实验见 [agent-space/final/final.tex](agent-space/final/final.tex)（[PDF](agent-space/final/final.pdf)）。
+推导与完整实验见 [report/final.pdf](report/final.pdf)。
 
 ## 一行命令展示 UI
 

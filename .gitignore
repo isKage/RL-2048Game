@@ -127,3 +127,7 @@ outputs/reports/stochastic_reward/*
 presentation/*
 !presentation/*.tex
 !presentation/*.pdf
+
+report/*
+!report/*.tex
+!report/*.pdf
